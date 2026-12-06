@@ -48,12 +48,12 @@ goto :after_install_helper
 
 :install_tool
     if "%PKG%"=="winget" (
-        echo   Installing %~4 via winget ...
+        echo   Installing "%~4" via winget ...
         winget install --id %~1 -e --accept-source-agreements --accept-package-agreements
         goto :eof
     )
     if "%PKG%"=="choco" (
-        echo   Installing %~4 via choco ...
+        echo   Installing "%~4" via choco ...
         choco install %~2 -y --no-progress
         goto :eof
     )
@@ -68,41 +68,45 @@ goto :after_install_helper
 
 echo  [1/4] Verifying build tools
 echo.
-rem Prefer CMake on PATH; otherwise use the copy bundled with Visual Studio Build Tools.
-set "CMAKE_FOUND=0"
-where cmake >nul 2>&1 && set "CMAKE_FOUND=1"
-if "%CMAKE_FOUND%"=="0" (
-    set "VS_CMAKE=!ProgramFilesX86!\Microsoft Visual Studio\18\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin"
-    if exist "!VS_CMAKE!\cmake.exe" (
-        set "PATH=!VS_CMAKE!;!PATH!"
-        set "CMAKE_FOUND=1"
-        echo   [OK] Using CMake bundled with Visual Studio Build Tools.
-    )
+rem Locate CMake: PATH first, then the Visual Studio build-tools copy,
+rem then the layout used by a per-user winget install. winget returns
+rem success even when the installer only adds CMake to HKCU PATH, which this
+rem process cannot see - so probing the usual install dirs is what makes
+rem 'installed by winget' actually usable in the same run.
+set "CMAKE_BIN="
+where cmake >nul 2>&1 && set "CMAKE_BIN=cmake"
+if not defined CMAKE_BIN ( for /d %%d in ("%ProgramFiles%\CMake\bin" "%ProgramFilesX86%\CMake\bin" "%LOCALAPPDATA%\Programs\CMake\bin") do if exist "%%~fd\cmake.exe" set "CMAKE_BIN=%%~fd\cmake.exe" )
+if not defined CMAKE_BIN ( set "VS_CMAKE=!ProgramFilesX86!\Microsoft Visual Studio\18\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin" & if exist "!VS_CMAKE!\cmake.exe" set "CMAKE_BIN=!VS_CMAKE!\cmake.exe" & if not defined CMAKE_BIN set "VS_CMAKE=!ProgramFilesX86!\Microsoft Visual Studio\17\2022\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin" & if exist "!VS_CMAKE!\cmake.exe" set "CMAKE_BIN=!VS_CMAKE!\cmake.exe" )
+if defined CMAKE_BIN (
+    if /i not "%CMAKE_BIN%"=="cmake" set "PATH=%CMAKE_BIN%;!PATH!"
+    echo   [OK] CMake available ^(%CMAKE_BIN%^).
+    goto :cmake_ready
 )
-if "%CMAKE_FOUND%"=="1" (
-    echo   [OK] CMake available.
-) else (
-    echo   [MISSING] CMake.
-    if "%PKG%"=="none" ( echo   ERROR: Install CMake 3.20+ from https://cmake.org/download/ & goto :fail )
-    call :install_tool Kitware.CMake cmake cmake "CMake"
-    where cmake >nul 2>&1 || ( echo   ERROR: CMake still not on PATH. Open a NEW terminal. & goto :fail )
+echo   [MISSING] CMake.
+if "%PKG%"=="none" ( echo   ERROR: Install CMake 3.20+ from https://cmake.org/download/ & goto :fail )
+call :install_tool Kitware.CMake cmake cmake "CMake"
+echo   Re-probing for a per-user winget install ...
+if not defined CMAKE_BIN ( for /d %%d in ("%LOCALAPPDATA%\Programs\CMake\bin") do if exist "%%~fd\cmake.exe" set "CMAKE_BIN=%%~fd\cmake.exe" )
+where cmake >nul 2>&1 && set "CMAKE_BIN=cmake"
+if defined CMAKE_BIN (
+    if /i not "%CMAKE_BIN%"=="cmake" set "PATH=%CMAKE_BIN%;!PATH!"
+    echo   [OK] CMake available ^(%CMAKE_BIN%^).
+    goto :cmake_ready
 )
-set "VSWHERE=%ProgramFilesX86%\Microsoft Visual Studio\Installer\vswhere.exe"
-set "VSPATH="
-if exist "%VSWHERE%" (
-    for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2^>nul`) do set "VSPATH=%%i"
+echo   ERROR: CMake installed but not runnable in this session.
+echo   Open a NEW terminal, or add to PATH:
+echo     set PATH=C:\Program Files\CMake\bin;%PATH%
+goto :fail
+
+:cmake_ready
+
+rem Locate dotnet if winget installed it but it is not yet on this session's PATH.
+set "DOTNET_EXE="
+where dotnet >nul 2>&1 && set "DOTNET_EXE=dotnet"
+if not defined DOTNET_EXE (
+    for /d %%d in ("%ProgramFiles%\dotnet" "%LOCALAPPDATA%\Programs\dotnet") do if exist "%%~fd\dotnet.exe" set "DOTNET_EXE=%%~fd\dotnet.exe" & set "PATH=%%~d;!PATH!"
 )
-if defined VSPATH (
-    echo   [OK] MSVC C++ toolchain found.
-) else (
-    echo   [MISSING] MSVC C++ Build Tools.
-    if "%PKG%"=="none" ( echo   ERROR: Install "Visual Studio Build Tools" with the C++ workload. & goto :fail )
-    call :install_tool Microsoft.VisualStudio.2022.BuildTools visualstudio2022buildtools -- "VS 2022 Build Tools (C++)"
-    if exist "%VSWHERE%" (
-        for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2^>nul`) do set "VSPATH=%%i"
-    )
-    if not defined VSPATH ( echo   ERROR: MSVC C++ toolchain still not detected. & goto :fail )
-)
+
 rem Detect ANY installed .NET SDK whose major version is 8 or greater.
 rem (SDK 8, 9, 10, ... all build this solution; see backend/global.json.)
 rem NOTE: no GOTO labels may appear inside a parenthesized IF block; cmd rejects it.
@@ -136,6 +140,25 @@ if %errorlevel%==0 (
 )
 echo.
 
+set "VSWHERE=%ProgramFilesX86%\Microsoft Visual Studio\Installer\vswhere.exe"
+set "VSPATH="
+if exist "%VSWHERE%" (
+    for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2^>nul`) do set "VSPATH=%%i"
+)
+if defined VSPATH (
+    echo   [OK] MSVC C++ toolchain found.
+) else (
+    echo   [MISSING] MSVC C++ Build Tools.
+    echo   A Visual Studio Build Tools install exists but lacks the C++ workload.
+    echo   Open the Visual Studio Installer, modify that install, and add the
+    echo   "Desktop development with C++" workload, then re-run this script.
+    if "%PKG%"=="none" ( echo   ERROR: Install "Visual Studio Build Tools" with the C++ workload. & goto :fail )
+    call :install_tool Microsoft.VisualStudio.2022.BuildTools visualstudio2022buildtools -- "VS 2022 Build Tools C++"
+    if exist "%VSWHERE%" (
+        for /f "usebackq tokens=*" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath 2^>nul`) do set "VSPATH=%%i"
+    )
+    if not defined VSPATH ( echo   ERROR: MSVC C++ toolchain still not detected. & goto :fail )
+)
 echo  [2/4] Building the C++20 computational core
 echo.
 if not exist "%BUILD_DIR%" mkdir "%BUILD_DIR%"
@@ -233,6 +256,7 @@ echo   SETUP FAILED - see the messages above.
 echo ============================================================================
 echo   Common fixes:
 echo     * Open a NEW terminal so freshly installed tools are on PATH.
+echo     * Install the .NET 8 SDK (or newer) from https://dotnet.microsoft.com/download
 echo     * Install Visual Studio Build Tools with the "Desktop development with
 echo       C++" workload ^(includes the MSVC compiler and Windows SDK^).
 echo     * Ensure internet connectivity for package downloads.
