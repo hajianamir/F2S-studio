@@ -58,7 +58,9 @@ async function createRenderer(
   width: number,
   height: number
 ): Promise<{ renderer: RendererLike; flavour: "webgl" | "webgpu" }> {
-  if (hasWebGPUSupport()) {
+  // Keep the optional WebGPU-only implementation out of the production graph
+  // while its explicit build flag is disabled.
+  if (ENABLE_WEBGPU && hasWebGPUSupport()) {
     try {
       const webgpu = (await import("three/webgpu")) as unknown as {
         WebGPURenderer: new (parameters?: Record<string, unknown>) => RendererLike & {

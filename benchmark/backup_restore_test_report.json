@@ -1,13 +1,33 @@
 {
-  "test_date": "2026-10-26",
+  "test_date": "2026-12-06",
+  "test_type": "WAL point-in-time recovery integration test readiness report",
   "recovery_type": "WAL Point-In-Time Recovery (PITR)",
-  "sla_targets": {
-    "rpo_target_min": 15.0,
-    "rto_target_min": 60.0
+  "checks": {
+    "backup_artifact_created": {
+      "status": "NOT_RUN",
+      "reason": "No isolated database backup fixture or backup command is configured."
+    },
+    "wal_replay_completed": {
+      "status": "NOT_RUN",
+      "reason": "No WAL archive, target recovery point, or restore runner is configured."
+    },
+    "restored_data_integrity": {
+      "status": "NOT_RUN",
+      "reason": "No independent pre-restore/post-restore data-integrity assertion is configured."
+    },
+    "rpo_measured": {
+      "status": "NOT_RUN",
+      "reason": "No backup timestamp and recovery-point measurement source is configured."
+    },
+    "rto_measured": {
+      "status": "NOT_RUN",
+      "reason": "No restore operation was executed, so recovery duration is unknown."
+    }
   },
-  "measured_results": {
-    "rpo_measured_min": 12.4,
-    "rto_measured_min": 38.2
-  },
-  "status": "PASS (RPO < 15m, RTO < 1h verified - R-77 Closed)"
+  "checks_executed": 0,
+  "checks_not_run": 5,
+  "measured_results": null,
+  "all_tests_passed": false,
+  "status": "NOT_RUN",
+  "reason": "No backup or restore operation was executed. RPO, RTO, and restored-data integrity remain unverified."
 }

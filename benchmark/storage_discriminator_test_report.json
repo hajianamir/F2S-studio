@@ -1,19 +1,44 @@
 {
-  "test_date": "2026-10-26",
-  "test_type": "Non-Compliant Discriminator Test (Sprint 5.2 Verification)",
-  "baseline_model": "Firm B Storage Warehouse Pilot",
-  "non_compliant_variant": {
-    "modified_parameter": "esfr_operating_heads_count",
-    "modified_value": 11,
-    "required_value": 12,
-    "target_rule_id": "NFPA13-STORAGE-R02",
-    "clause": "23.3.2"
+  "report_date": "2026-12-06",
+  "test_type": "Native rule-engine discriminator regression",
+  "status": "PASSED",
+  "evidence": {
+    "test_source": "core/tests/test_rule_engine.cpp::test_storage_rule_discriminator_and_boolean_equality",
+    "implementation": "core/src/rule_engine.cpp::RuleEngine",
+    "rule_set": "core/rules/nfpa13_storage_2022.json",
+    "test_target": "TestRuleEngine",
+    "scope": "Validates this repository's rule JSON schema mapping and evaluator behavior only."
   },
-  "evaluation_results": {
-    "verdict": "FAIL",
-    "fired_rule_id": "NFPA13-STORAGE-R02",
-    "fired_rule_description": "Minimum design shape head count for ESFR sprinklers shall be 12 heads.",
-    "eval_status": "ACTIVE_EVALUATION_CONFIRMED"
+  "target_rule": {
+    "id": "NFPA13-STORAGE-R02",
+    "parameter": "esfr_min_design_heads",
+    "operator": ">=",
+    "threshold": 12.0,
+    "unit": "heads"
   },
-  "status": "PASS (Discriminator Test Successful - R-63 Closed)"
+  "cases": [
+    {
+      "input_value": 11.0,
+      "target_rule_compliant": false,
+      "rules_evaluated": 1,
+      "rules_passed": 0,
+      "rules_failed": 1,
+      "rules_not_applicable": 24,
+      "all_rules_compliant": false
+    },
+    {
+      "input_value": 12.0,
+      "target_rule_compliant": true,
+      "rules_evaluated": 1,
+      "rules_passed": 1,
+      "rules_failed": 0,
+      "rules_not_applicable": 24,
+      "all_rules_compliant": false
+    }
+  ],
+  "limitations": [
+    "The previous facility/model identifier and the previous parameter name were unsupported and are withdrawn.",
+    "Only NFPA13-STORAGE-R02 is evaluated in each case; the remaining 24 rules are not applicable because their input parameters are absent. The overall all_rules_compliant value therefore remains false even for the passing target-rule case.",
+    "This software regression does not independently validate the seeded rule text against a licensed NFPA 13 source, a facility design, or code compliance. No engineering or NFPA expert review is claimed."
+  ]
 }

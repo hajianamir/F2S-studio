@@ -1,23 +1,44 @@
 {
-  "jurisdiction": "New York City Fire Department (FDNY)",
-  "building_code_edition": "2019 NYC Building Code / FC Chapter 9",
-  "applicable_standard": "NFPA 13 (2019 Edition) [~]",
-  "provenance_tag": "[~] Reconstructed from NYC FDNY Plan Examination Checklists",
+  "document_type": "Draft FDNY fire-sprinkler submittal outline",
+  "jurisdiction": "New York City Fire Department (FDNY; unverified draft label)",
+  "building_code_edition": null,
+  "applicable_standard": null,
+  "unverified_prior_draft_references": {
+    "building_code_edition": "2019 NYC Building Code / Fire Code Chapter 9",
+    "applicable_standard": "NFPA 13 (2019 Edition)",
+    "reference_tag": "NYC Administrative Code Title 29 / 2019 FC §903.3",
+    "note": "These citations appeared in an earlier draft and have not been independently checked against current adopted local codes or an AHJ source."
+  },
+  "provenance_status": "NOT_VERIFIED",
   "header_blocks": {
-    "title": "FDNY FIRE SPRINKLER SHOP DRAWING & HYDRAULIC CALCULATION SUBMITTAL",
-    "reference_tag": "NYC Administrative Code Title 29 / 2019 FC \u00a7903.3",
+    "proposed_title": "FDNY FIRE SPRINKLER SHOP DRAWING & HYDRAULIC CALCULATION SUBMITTAL",
+    "reference_tag": null,
     "pe_seal_block": {
-      "required": true,
-      "ny_license_format": "NY PE License #XXXXXX",
-      "sha256_hash_hex_required": true
+      "requirements_status": "NOT_VERIFIED",
+      "license_format": null,
+      "sha256_hash_hex_required": null
     }
   },
-  "sections": [
-    "Cover Sheet & NYC Building Dept BIS Job Number",
+  "proposed_sections": [
+    "Cover Sheet & NYC Building Department Job Number",
     "Hydraulic Calculation Summary & City Water Main Pressure Test",
-    "Pipe & Node Schedule with Schedule 40 Steel Pipe C-120",
+    "Pipe & Node Schedule with Pipe Material and Roughness Inputs",
     "Sprinkler Head Schedule & Orifice Size",
     "FDNY BCF 3D Coordination & Inspection Index"
   ],
-  "status": "SCAFFOLDED & RENDER VERIFIED (Sprint 5.4 Complete)"
+  "pdf_render_verification": {
+    "status": "NOT_RUN",
+    "artifact": null,
+    "reason": "No PDF renderer, generated PDF, or render-test evidence is present in the repository."
+  },
+  "authority_validation": {
+    "status": "NOT_RUN",
+    "evidence": null
+  },
+  "status": "DRAFT_NOT_VERIFIED",
+  "limitations": [
+    "This JSON is an unverified outline, not an AHJ-approved submittal template or code-compliance checklist.",
+    "No PDF visual-render test or FDNY review is claimed.",
+    "The prior ‘RENDER VERIFIED’ status and reconstructed-checklist provenance statement are withdrawn."
+  ]
 }

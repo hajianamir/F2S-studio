@@ -16,8 +16,8 @@ struct Rule {
     std::string category;
     std::string description;
     std::string parameter;
-    std::string condition;   // "<=", ">=", "between"
-    double limit_value{0.0};
+    std::string condition;   // "<=", ">=", "between", "=="
+    double limit_value{0.0}; // `value` boolean literals map to 1.0 / 0.0 for equality
     double min_value{0.0};   // used when condition == "between"
     double max_value{0.0};
     std::string unit;
@@ -29,7 +29,7 @@ struct RuleEvaluation {
     Rule rule;
     double actual_value{0.0};
     bool is_compliant{false};
-    bool evaluated{false};        // false when the parameter was not supplied.
+    bool evaluated{false};        // false for missing inputs or invalid rule/value data.
     std::string message;          // Human-readable pass/fail description.
 };
 
@@ -42,7 +42,7 @@ struct StandardEvaluation {
     int rules_passed{0};
     int rules_failed{0};
     int rules_not_applicable{0};
-    bool all_compliant{false};
+    bool all_compliant{false}; // true only if every rule was evaluated and passed
 };
 
 class FP_API RuleEngine {

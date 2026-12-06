@@ -1,26 +1,25 @@
 {
-  "project_name": "Firm A LA County Commercial Office",
-  "jurisdiction": "LA County Fire Department",
-  "code_edition": "NFPA 13 (2022 Edition) + California Fire Code Title 24",
+  "document_type": "Synthetic submittal payload placeholder",
+  "sample_status": "EXAMPLE_ONLY_NOT_VALIDATED",
+  "project_name": null,
+  "jurisdiction": null,
+  "code_edition": null,
   "pe_stamp": {
-    "pe_name": "Jane Doe, PE",
-    "pe_license": "FP-10492-CA",
-    "stamp_timestamp": "2026-10-23T10:00:00Z",
-    "audit_hash": "a8f9c3d4e5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0"
+    "status": "NOT_SIGNED",
+    "pe_name": null,
+    "pe_license": null,
+    "stamp_timestamp": null,
+    "audit_hash": null
   },
   "field_completeness": {
-    "project_metadata": "PRESENT",
-    "code_edition_tag": "PRESENT",
-    "hydraulic_summary": "PRESENT",
-    "k_factor_orifice_schedule": "PRESENT",
-    "velocity_and_pressure_loss_tables": "PRESENT",
-    "bcf_annotation_index": "PRESENT",
-    "pe_signature_block": "PRESENT",
-    "completeness_score_percent": 100.0
+    "status": "NOT_ASSESSED",
+    "required_field_catalog": null,
+    "completeness_score_percent": null
   },
-  "hydraulic_summary": {
-    "total_system_flow_gpm": 250.0,
-    "demand_pressure_psi": 65.0,
-    "total_pipe_footage_ft": 3901.7
-  }
+  "hydraulic_summary": null,
+  "limitations": [
+    "This file is a schema/data-layer placeholder, not a real project submittal or calculation result.",
+    "No PE identity, license, signature, timestamp, audit hash, jurisdiction, code edition, hydraulic result, or completeness percentage is asserted.",
+    "No PDF rendering or AHJ review is represented."
+  ]
 }

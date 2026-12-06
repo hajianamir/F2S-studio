@@ -1,10 +1,19 @@
 {
-  "test_date": "2026-10-26",
-  "test_type": "PostgreSQL Row-Level Security (RLS) Cross-Tenant Isolation",
-  "tenant_a_context": "tenant-firm-a-uuid-1111",
-  "target_tenant_b_data": "tenant-firm-b-uuid-2222",
-  "query_attempt": "SELECT * FROM hydraulic_calculations WHERE tenant_id = tenant_b_id",
-  "rows_returned": 0,
-  "isolation_verified": true,
-  "status": "PASS (Zero rows returned - Cross-tenant leak prevented at DB level)"
+  "test_date": "2026-12-06",
+  "test_type": "PostgreSQL row-level-security integration test readiness report",
+  "checks": {
+    "cross_tenant_isolation": {
+      "status": "NOT_RUN",
+      "reason": "No PostgreSQL test connection, tenant fixtures, or executable cross-tenant isolation test is configured."
+    },
+    "same_tenant_access": {
+      "status": "NOT_RUN",
+      "reason": "No PostgreSQL test connection, same-tenant fixtures, or executable positive-access test is configured."
+    }
+  },
+  "checks_executed": 0,
+  "checks_not_run": 2,
+  "isolation_verified": false,
+  "status": "NOT_RUN",
+  "reason": "No database connection was opened and no row counts were measured. RLS isolation is not verified by this report."
 }

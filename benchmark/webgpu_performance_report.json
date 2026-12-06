@@ -1,16 +1,15 @@
 {
-  "test_date": "2026-10-26",
-  "hardware_baseline": "Standard Cloud WebGPU Instance / Dedicated GPU",
-  "metrics": {
-    "primitives_1m_typical_view_fps": 34.5,
-    "primitives_1m_full_model_overview_fps": 22.4,
-    "primitives_500k_working_view_fps": 60.2,
-    "element_composition": {
-      "pipes": 600000,
-      "fittings_and_hangers": 250000,
-      "valves_and_sprinklers": 150000
-    },
-    "spatial_culling": "LBVH Uniform Hash Spatial Grid"
-  },
-  "status": "PASS (R-5b Closed)"
+  "report_date": "2026-12-06",
+  "benchmark": "WebGPU large-model performance",
+  "status": "NOT_RUN",
+  "checks_executed": 0,
+  "measurements": null,
+  "hardware_and_browser": null,
+  "not_run_reason": "No reproducible WebGPU performance benchmark harness, generated 1M-primitive test fixture, or captured browser/hardware run was identified. The prior FPS and hardware claims are withdrawn and are not retained as measurements.",
+  "requirements_to_run": [
+    "Implement or identify the renderer path under test and document how it handles WebGPU-unavailable environments.",
+    "Generate a versioned 1M-primitive fixture with a documented composition and view configuration.",
+    "Record browser, operating system, GPU, driver, power mode, frame-time samples, and benchmark repetitions.",
+    "Run the benchmark on each named target hardware class and retain raw outputs."
+  ]
 }

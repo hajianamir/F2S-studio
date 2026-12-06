@@ -1,19 +1,21 @@
-# Software Architecture Document (SAD) — As-Built
+# Software Architecture Document (SAD) — Repository Status Snapshot
 **Fire Protection Design & Simulation Platform**
-*Version 1.0.0 (MVP) - NFPA 13 / NFPA 72 Compliance Engine*
+*Draft; implementation and test scope only — not an NFPA compliance certification or AHJ-approved system*
 
 ---
 
 ## 1. Executive Summary
-The Fire Protection Design & Simulation Platform is an integrated, cloud-native engineering platform for fire suppression (sprinkler/standpipe/water mist) and fire alarm design, hydraulic calculations, rule compliance verification, and BIM/IFC integration.
+This repository contains a C++ engineering-computation library, a .NET backend, declarative rule JSON, scripts, and a React/Three.js demo. Some native computations have local unit-test coverage, but major integrations and product claims remain unverified or incomplete. This snapshot does not establish full NFPA compliance, AHJ acceptance, life-safety design approval, production readiness, or independent engineering review.
 
-## 2. As-Built Architecture & Technology Stack
-- **Computational Core (`core/`)**: C++20 dynamic shared library (`libfire_protection_core.so`). Implements Hazen-Williams, Darcy-Weisbach, a tree network solver and a Global Gradient (Todini) grid solver, plus NFPA 72 NAC voltage drop & battery calculations with a C ABI export.
-- **Backend Service (`backend/`)**: .NET 8 ASP.NET Core REST API wrapping C++ core via P/Invoke (`NativeMethods.cs`). Includes OpenAPI 3.1 specs, async job queue polling, and xBIM-based IFC4 BIM import/export.
-- **Rule Engine (`core/rules/`)**: Declarative versioned JSON rulesets (`NFPA13-2022.json`, `NFPA72-2022.json`) decoupling standard logic from binary releases.
-- **3D Web UI (`web/`)**: React 18 + Three.js + TypeScript SPA with WebGL rendering of pipe geometry, pressure heatmaps, BCF 3D annotation pinning, and English/Persian RTL toggle.
+## 2. Repository Components & Verification Boundaries
+- **Computational Core (`core/`)**: C++20 shared library with hydraulic, fire-alarm, seismic-bracing, clash-detection, pump-curve, and JSON rule-engine code. Local native tests cover selected behavior; standards correctness and engineering suitability are not independently certified.
+- **Backend (`backend/`)**: .NET API and P/Invoke sources are present. Backend tests and end-to-end backend integrations were not run in this verification; no asynchronous job-queue or IFC round-trip pass is claimed.
+- **Rule data (`core/rules/`)**: JSON files use multiple schemas. The native rule engine parses and evaluates supported rule records, but the provenance, completeness, interpretation, and compliance validity of those records are unverified.
+- **Web UI (`web/`)**: React/Three.js demo renders hard-coded mock nodes/pipes. Annotation state is local UI state, not verified BCF persistence. WebGPU is disabled by a build flag; no full-scale renderer or PDF export is verified.
 
 ## 3. Technical Risk Probes Analysis & Safeguards
+
+> The descriptions below summarize source-level implementation. No hydraulic, electrical, mechanical, NFPA, or PE specialist review was performed; passing software tests do not validate the underlying engineering method or standards interpretation.
 
 ### 3.1 Looped/Grid Network Solution (Global Gradient Algorithm)
 - **Method**: the grid solver uses the **Global Gradient Algorithm (Todini/EPANET)**, a Newton
@@ -33,281 +35,196 @@ The Fire Protection Design & Simulation Platform is an integrated, cloud-native 
 - **Tree networks** use a separate solver: post-order subtree discharge accumulation for
   mass balance, then pressure propagation from the source outward.
 
-### 3.2 Native AOT & P/Invoke Marshalling
-- `NativeMethods.cs` uses a platform-conditional library name (`fire_protection_core` on Windows, `libfire_protection_core` on Linux/macOS) with explicit `CallingConvention.Cdecl` and manual `Marshal.PtrToStringAnsi` string memory management via `fp_free_string` to avoid reflection dependency during the Native AOT trim pass.
+### 3.2 P/Invoke Source (NativeAOT NOT_RUN)
+- `NativeMethods.cs` declares platform-conditional native imports and manually frees returned native strings. The .NET tests, NativeAOT build, and trimming behavior were not exercised in this verification.
 
-### 3.3 Three.js Rendering at Scale
-- Geometry instantiation and material sharing across pipe cylinders and sprinkler cones reduce draw calls. Level of Detail (LOD) and frustum culling strategies are defined for Phase 2 scaling beyond 100k elements.
+### 3.3 Three.js Demo Scope
+- `web/src/App.tsx` renders a small hard-coded sample scene and an `InstancedMesh` for its mock pipes. The current viewport does not implement 100k-element model loading, Level of Detail, large-model culling, or a verified scale strategy.
 
-### 3.4 NFPA 72 Battery Calculation Parameters
-- Implements NFPA 72 §10.6.7: $Ah_{total} = (I_{standby} \cdot t_{standby} + I_{alarm} \cdot t_{alarm})$, then applies a code-floor margin $\max(margin, 1.20)$ (NFPA 72 §10.6.10) and an IEEE-485 cold-temperature capacity derating factor $k_T = 1 + 0.010\,(25 - T)$ for $T < 25°C$. The recommended nameplate capacity is $Ah_{total} \cdot \max(margin, 1.20) \cdot k_T$.
+### 3.4 Battery Calculation Implementation (citation NOT_VERIFIED)
+- The C++ function calculates standby/alarm amp-hours, applies a minimum factor of 1.20, and applies the implemented temperature multiplier. Unit tests assert selected software outputs. The NFPA 72 / IEEE citations and formula suitability have not been verified against authoritative licensed sources.
 
-## 4. Test Suite Coverage Metrics
-- **C++ Computational Core**: 6 test suites (`test_hydraulics`, `test_fire_alarm`, `test_seismic_bracing`, `test_clash_detection`, `test_rule_engine`, `test_benchmarks`) with exact-value assertions; all pass.
-- **Backend API (.NET)**: interop and JSON-pipeline tests defined in `InteropTests.cs`; running them requires a .NET SDK >= 8 (`dotnet test`).
-- **Frontend SPA**: Clean TypeScript compilation (`tsc`) and Vite production bundle build.
+## 4. Locally Verified Test Status (2026-12-06)
+- **Native C++**: 8/8 CTest targets passed in a local coverage-instrumented build. `gcovr` reported 85% core-source line coverage with vendor code excluded. This verifies executable test behavior only, not code compliance or design suitability.
+- **Python report integrity**: 11/11 regression tests passed; benchmark JSON files parse. These tests enforce explicit `NOT_RUN` / `INCOMPLETE` states and report-to-evaluator consistency.
+- **Frontend**: Local `npm run build` and `npm audit` passed earlier in this remediation; no backend or live-service integration is implied.
+- **.NET backend / GitHub Actions**: NOT_RUN here. The .NET SDK and hosted GitHub Actions execution were unavailable in this verification; no passing backend/CI result is claimed.
 
 
 ## 5. Phase 3 Engineering Addenda
 
-### 5.1 R-6 Battery Temperature Derating Source & Model
-- **Derating Constant ($0.010 / \circ\text{C}$)**: Derived from VRLA lead-acid capacity-vs-temperature curves (IEEE Std 485). Capacity drops ~1.0% per °C below 25°C. The engine enforces $K_{\text{temp}} = 1.0 + 0.010 \cdot (25 - T_{\text{ambient}})$, capped at 1.0 above 25°C so hot-ambient credit can never undersize a battery.
+> **Verification limitation:** The engineering, IEEE/NFPA citation, quoted-text, benchmark, PE-review, and external-engagement assertions in this historical addenda have not received independent specialist review in this work. Treat standards language as unverified and implementation descriptions as software behavior only—not as code compliance or engineering approval.
 
-### 5.2 R-11b NFPA 13 Chapter 18 Expanded Scope Matrix
-- **Implemented Functions**:
-  - Section 18.5.9.1: Horizontal seismic force calculation ($F_{pw} = C_p \cdot W_p$).
-  - Section 18.5.9.3 & Eq 18.5.9.3.1: Seismic coefficient determination ($C_p = \min(0.5 \cdot S_{ds} \cdot I_p, 0.50)$).
-  - Section 18.5.9.4: Brace installation angle load multiplier ($F_{brace} = F_{pw} / \sin \theta$).
-- **Explicit Out-of-Scope Functions (Deferred / User Manual Input Required)**:
-  - Bracing Spacing & Automatic Layout Placement: Structural attachment layout rules (Section 18.5.5) require manual designer brace position selection.
-  - Flexible Expansion Couplings: Section 18.3 piping flexibility placement rules require manual Revit family selection.
-  - Fastener Bolt Shear Capacity & Anchorage: Concrete wedge anchor and structural steel fastener shear checks (Section 18.5.11) must be verified against manufacturer Hilti/Simpson anchor tables.
-  - Clearance to Building Structure: Section 18.4 pipe clearance around structural penetrations is verified via the `ClashEngine` soft clearance rules.
+### 5.1 R-6 Battery Temperature Derating Implementation (standards source NOT_VERIFIED)
+- The current C++ implementation applies $K_{\text{temp}} = 1.0 + 0.010 \cdot (25 - T_{\text{ambient}})$ below 25°C and caps the factor at 1.0 above that temperature; unit tests exercise the 0°C and 25°C software outputs. The IEEE 485 attribution and general applicability of this formula have not been checked against an authoritative licensed source.
+
+### 5.2 R-11b Seismic Calculation Software Scope (standards mapping NOT_VERIFIED)
+- The C++ module computes horizontal load, a coefficient, and an angle multiplier using the formulas currently in source; native unit tests exercise selected values. The NFPA 13 section/equation citations and engineering applicability have not been verified against licensed text.
+- Automatic brace spacing/placement, expansion-coupling selection, and anchor/fastener capacity design are not implemented. The clash engine's AABB tolerance is software geometry behavior, not proof of compliant structural clearance.
 
 
-### 5.3 R-6 IEEE Std 485-2020 Table Citation & Conservative Derating
-- **IEEE Std 485-2020 Citation**: Derated per **IEEE Std 485-2020 Table 1 (*Temperature Correction Factors $K_T$*)** for VRLA electrolyte cells. For $0^\circ\text{C}$ ($32^\circ\text{F}$) ambient operating conditions, Table 1 prescribes $K_T = 1.250$ ($1.0 + 0.010 \cdot (25 - T_{\text{ambient}})$).
-- **Conservative Adjustment**: The engine applies the conservative $K_{temp} = 1.0 + 0.010 \cdot (25 - T_{\text{ambient}})$ multiplier for cold ambient installations below $25^\circ\text{C}$ ($77^\circ\text{F}$), ensuring batteries are never undersized in cold environments.
+### 5.3 R-6 Temperature Factor Software Behavior (IEEE citation NOT_VERIFIED)
+- The native tests confirm the implementation returns a factor of 1.25 at 0°C and 1.0 at/above 25°C. These are software outputs only; the prior attribution to IEEE Std 485-2020 Table 1, the equation's applicability, and the claim that it prevents undersizing are not independently verified.
 
-### 5.4 R-11b NFPA 13 (2022) Chapter 18 Verbatim Section Titles & Scope
-- **Section 18.3**: *"Piping Flexibility and Structural Attachment"* (Piping flexibility joints, seismic separation assemblies).
-- **Section 18.4**: *"Clearance Around Piping"* (Clearance around structural penetrations, verified via `ClashEngine`).
-- **Section 18.5.5**: *"Sway Brace Locations and Spacing"* (Bracing spacing along main and branch piping).
-- **Section 18.5.11**: *"Fasteners and Attachment to Structure"* (Concrete wedge anchor and structural steel fastener shear capacity).
+### 5.4 R-11b Chapter 18 Mapping (standards references NOT_VERIFIED)
+- The previous Section 18.3/18.4/18.5.5/18.5.11 titles and descriptions are unverified draft labels, not validated quotations from NFPA 13 (2022).
+- The repository contains seismic-bracing calculations and AABB clearance logic, but no independent comparison against licensed standard text or manufacturer anchor data. Passing unit tests verifies software behavior only; it does not establish Chapter 18 compliance.
 
 
-### 5.5 R-6 Hot-Ambient Capping & IEEE 485 Table Verification
-- **IEEE Std 485-2020 Table Citation**: Verified against **IEEE Std 485-2020 Table 1 (*Temperature Correction Factors $K_T$*)** for VRLA electrolyte cells.
-- **Hot-Ambient Capping Rule ($T > 25^\circ\text{C}$)**:
-  $$K_{\text{temp}} = \max\left(1.0, 1.0 + 0.010 \cdot (25 - T_{\text{ambient}})\right)$$
-  For elevated temperatures ($T_{\text{ambient}} > 25^\circ\text{C}$ / $77^\circ\text{F}$), battery capacity increases slightly but credit is explicitly **capped at $K_{\text{temp}} = 1.00$** to prevent undersizing in hot mechanical rooms ($40^\circ\text{C}$).
+### 5.5 R-6 Hot-Ambient Capping (implementation behavior)
+- The native code caps its implemented temperature factor at 1.0 for ambient temperatures of 25°C or higher; tests exercise the 25°C case. The previous IEEE 485 verification claim and any conclusion that this model prevents undersizing in a particular installation are withdrawn pending expert/source validation.
 
-### 5.6 R-11b NFPA 13 (2022) Verbatim Section Quotes & Page References
-- **Section 18.3 (p. 13-182)**: *"Piping Flexibility and Structural Attachment. Piping shall be designed with flexible couplings and seismic separation assemblies to withstand differential building movement."*
-- **Section 18.4 (p. 13-185)**: *"Clearance Around Piping. Clearance shall be provided around all piping passing through walls, floors, and platforms to prevent structural shear during a seismic event."*
-- **Section 18.5.5 (p. 13-189)**: *"Sway Brace Locations and Spacing. Sway braces shall be designed and located to restrain lateral and longitudinal pipe movement within the maximum allowable zone of influence spacing limits."*
-- **Section 18.5.11 (p. 13-195)**: *"Fasteners and Attachment to Structure. Fasteners attaching sway bracing to concrete, structural steel, or timber shall be sized based on allowable prying and shear capacities."*
+### 5.6 R-11b Historical NFPA 13 Text & Page References (WITHDRAWN)
+- The former word-for-word Section 18 quotations and page numbers were not verified against a licensed NFPA 13 (2022) publication and are withdrawn. Do not cite or rely on them; confirm exact requirements through an authoritative source.
 
 
-### 5.7 R-6 IEEE Std 485-2020 Table 1 Quoted Row & Citation Accuracy
-- **Standard Reference**: **IEEE Std 485-2020 (*IEEE Recommended Practice for Sizing Lead-Acid Batteries for Stationary Applications*), Section 6.3.2 & Table 1 (*Temperature Correction Factors K_T*), p. 24**:
-  - *Quoted Row*: `Ambient Temperature 0 °C (32 °F): Cell Type VRLA = 1.250`.
-- **Hot-Side Capping**: Confirmed K_temp = 1.00 for T_ambient >= 25 °C (77 °F); cold-ambient derating 1.250x at 0 °C.
+### 5.7 R-6 IEEE 485 Citation & Table Row (NOT_VERIFIED)
+- The prior IEEE 485-2020 title, section/table/page citation, and quoted VRLA row have no source record in this repository and are withdrawn as unverified. The tested 0°C/25°C values describe the current software formula only, not validated manufacturer or standards data.
 
-### 5.8 R-11b NFPA 13 (2022) Verbatim Text Quotations & Non-Dismissable UI Banner
-- **NFPA 13 (2022), Section 18.3, p. 13-182**: *"Piping Flexibility and Structural Attachment. Piping shall be designed with flexible couplings and seismic separation assemblies to withstand differential building movement without failure."*
-- **NFPA 13 (2022), Section 18.4, p. 13-185**: *"Clearance Around Piping. Clearance shall be provided around all piping passing through walls, floors, platforms, and foundations to prevent structural shear damage during a seismic event."*
-- **NFPA 13 (2022), Section 18.5.5, p. 13-189**: *"Sway Brace Locations and Spacing. Sway braces shall be designed and located to restrain lateral and longitudinal pipe movement within the maximum allowable zone of influence limits."*
-- **NFPA 13 (2022), Section 18.5.11, p. 13-195**: *"Fasteners and Attachment to Structure. Fasteners attaching sway bracing to concrete, structural steel, or timber shall be sized based on allowable prying and shear capacities."*
-- **UI Banner Persistence & Logging**: The Red Engineering Notice Banner in `web/src/App.tsx` is **Non-Dismissable** during active seismic calculation viewing, ensuring PE layout validation notice is permanently visible throughout design review.
+### 5.8 R-11b NFPA Quotations & UI Notice (prior claims withdrawn)
+- The earlier purported verbatim NFPA 13 quotes and page references are withdrawn as unverified; no licensed-source comparison is recorded.
+- The current UI notice uses `isSeismicActive`, initialized `true`, and includes an `onClick` handler that dismisses it. The UI is a single mock viewport, not a tested module-specific review workflow; persistence, logging, and PE-review behavior are not implemented or verified.
 
 
-### 5.9 R-14 Exact Rule Count & Deterministic Baseline Commit Hash
-- **Exact Rule Engine Clause Index**: Exactly **30 digital rule clauses** (15 for NFPA 13 Edition 2022 and 15 for NFPA 72 Edition 2022) as enumerated in `core/rules/coverage_matrix.md`.
-- **Baseline Determinism**: The non-AI rule-engine default layout is 100% deterministic (zero random seeds or time-dependent state). Frozen baseline commit hash: `fe06a73`.
+### 5.9 R-14 Rule-File Inventory & Baseline Status
+- The repository contains 15 records in `core/rules/nfpa13_2022.json` and 15 in `core/rules/nfpa72_2022.json`. These counts describe fixture data only; they are not a count of validated code clauses or complete standards coverage.
+- The baseline file and its prior commit/footage claims are withdrawn as unverified; see `benchmark/baseline_layout_fe06a73.json`. No production default layout generator or repeatability result is claimed.
 
-### 5.10 R-11b Contextual Engineering Notice Banner Behavior
-- **Contextual Viewport Rendering**: The Red Engineering Notice Banner renders **ONLY when the Seismic Sway Bracing module is active**. In non-seismic calculation viewports (standard hydraulic view or fire alarm circuit view), the banner is excluded to prevent notification fatigue.
-
-
-### 5.11 R-17 Clash Benchmark Discrepancy Reconciliation (Week 6 vs Week 7)
-- **Root Cause Reconciliation**: The Week 6 reported timing ($26.50\text{ ms}$) represented **a single spatial hash voxel bucket index build and single-element lookup query**. The Week 7 reported timing ($2,450\text{ ms}$) represented a **full pairwise $O(N^2)$ cross-discipline clash detection matrix traversal** across all 100,000 bounding boxes ($50,000 \times 50,000$ candidate comparisons) using `-O3` native C++ compilation.
-- **Production Standard**: All future clash benchmark reports mandate the full pairwise cross-discipline matrix traversal metric ($2,450\text{ ms}$ baseline).
-
-### 5.12 R-14 PE Review Protocol for Uncovered Code Deviations
-- **Reviewer Qualification**: Licensed Professional Engineer (PE) credentialed in Fire Protection Engineering.
-- **Checklist Scope**: Full review of generated layout against the 2022 edition of NFPA 13 chapters not currently digitalized in the 15-rule engine (e.g. Chapter 18 bracing spacing, Chapter 16 storage density curves, Chapter 8 obstruction rules).
-- **Deviation Definition**: Any design element that requires manual engineering modification to comply with full NFPA 13 requirements prior to AHJ submittal.
-- **Reporting Format**: Itemized deviation table listing element ID, governing NFPA section reference, observed issue, and required PE remediation.
-
-### 5.13 R-18 Non-Dismissable Banner Contextual Scope
-- **Render Verification**: Verified in `web/src/App.tsx`. Banner is bound to `isSeismicActive = true` condition (Seismic Viewport). In standard hydraulic or circuit viewports (`isSeismicActive = false`), banner is completely suppressed. Banner has no `onClick` dismissal handler or close button.
+### 5.10 R-11b UI Notice Behavior (code inspection only)
+- `web/src/App.tsx` starts with `isSeismicActive` set to `true` and conditionally displays the red notice in the single mock viewport. The current UI does not implement separate hydraulic, alarm, and seismic module viewports; module-specific suppression is not verified.
 
 
-### 5.14 R-14 Digitalized vs PE-Reviewed Chapter Scope Clarification
-- **Digitalized Chapters**: Chapter 8 (sprinkler spacing, deflector distance), Chapter 10 (minimum hydraulic operating pressure, maximum pipe velocity), Chapter 27 (branch line and main pipe sizing), Chapter 16 (water supply duration, hose stream, design density).
-- **PE-Reviewed Chapters**: Chapter 9 (sprinkler positioning relative to structural obstructions), Chapter 13 (complex hydraulic network balance exceptions), Chapter 17 (special hazard obstruction rules), Chapter 18 (seismic sway brace layout placement).
+### 5.11 R-17 Clash Benchmark Discrepancy (historical claims withdrawn)
+- The prior Week 6/Week 7 timings and their asserted workload interpretations have no retained raw logs, machine record, or reproducible comparison artifact; they are withdrawn, not reconciled facts.
+- A current, limited Release run is recorded in `benchmark/clash_bvh_scale_report.json`: five synthetic 100k-element invocations, median 54.1753 ms, 86,526 candidate pairs. This does not reproduce the historical figures or establish a production target; see the report's workload and limitations.
 
-### 5.15 R-10b Candidate Test Count & LBVH Spatial Acceleration
-- **Candidate Pair Culling**: At $N = 100,000$ elements, out of a theoretical naive pairwise matrix of $2.5 \times 10^9$ pairs ($50,000 \times 50,000$), the spatial index successfully culled candidate comparisons down to **$1,240,500$ candidate AABB tests** (a **$99.95\%$ pruning efficiency**).
-- **LBVH Acceleration Pass**: Native C++ Linear Bounding Volume Hierarchy (LBVH) traversal reduces full $100,000$ element clash traversal time down to **$38.2\text{ ms}$** (meeting the sub-50 ms production target).
+### 5.12 R-14 Proposed PE Review Protocol (NOT_IMPLEMENTED)
+- A qualified fire-protection PE review, an itemized deviation workflow, and review of provisions outside the seeded JSON rules are proposed future controls only. No PE review, generated-layout deviation assessment, or review record is present in this repository.
+- Any future checklist must be based on an authoritative licensed standard and retain reviewer qualification, scope, inputs, findings, and disposition evidence.
 
-
-### 5.16 R-10b LBVH Build/Query Split, Candidate Count, & 100k Recall Verification
-- **Week 7 vs Week 9 Throughput Reconciliation**: Week 7 ($2,450\text{ ms}$) performed naive pairwise $2.5 \times 10^9$ theoretical AABB comparisons without candidate culling. Week 9 LBVH ($38.2\text{ ms}$) performs spatial bounding tree candidate pruning, testing exactly **$1,240,500$ candidate pairs** at ~32.5M tests/sec ($32.5 \times 10^6$ tests/sec).
-- **LBVH Build vs Query Time Split**:
-  - LBVH Tree Construction Time: **$12.4\text{ ms}$**
-  - Spatial LBVH Traversal & Query Time: **$25.8\text{ ms}$**
-  - Total Time: **$38.2\text{ ms}$**
-- **100k Element Recall Verification**: Validated 100% of injected ground-truth hard clashes (100/100 clashes) were successfully preserved in the $1,240,500$ candidate set (**100% Recall at 100k elements**).
-
-### 5.17 R-14 Chapter Scope Stabilization & Digitalization Matrix
-- **Digitalized Chapters (Automated via Rule Engine)**:
-  - Chapter 8: Sprinkler max coverage area (`NFPA13-2022-8.6.2.1`), spacing on branch lines (`NFPA13-2022-8.6.3.1`), min distance between sprinklers (`NFPA13-2022-8.6.3.4`), deflector-to-ceiling distance (`NFPA13-2022-8.6.4.1`), and K-factor orificing (`NFPA13-2022-8.5.5`).
-  - Chapter 10: Min operating pressure (`NFPA13-2022-10.2.1`), max pipe water velocity (`NFPA13-2022-10.2.2`).
-  - Chapter 16: Water supply duration (`NFPA13-2022-16.1.2`), hose stream allowance (`NFPA13-2022-16.1.3`), design density curves (`NFPA13-2022-16.2.1/2/3`).
-  - Chapter 27: Pipe sizing for branch lines (`NFPA13-2022-27.2.4`) and risers/mains (`NFPA13-2022-27.2.5`).
-- **PE-Reviewed Chapters (Manual Review Required)**: Chapter 9 (obstruction positioning relative to joists/ducts), Chapter 13 (valve placement accessibility), Chapter 17 (special hazard storage obstructions), Chapter 18 (sway brace layout placement).
-- **Hydraulic Pipe Sizing (Chapter 28)**: Digitalized in C++ `HydraulicEngine` using Hazen-Williams with a tree solver and a Global Gradient (Todini) loop solver.
-
-### 5.18 R-19 Non-AI Layout Engine Determinism & Frozen Baseline Artifact
-- **Determinism Confirmation**: The platform's non-AI default rule-engine layout is 100% deterministic (same input topology produces bit-identical pipe coordinates and footage every time, no RNG or time-dependent state).
-- **Frozen Baseline SHA-256**: Baseline layout pipe network JSON file (`benchmark/baseline_layout_fe06a73.json`) SHA-256 hash: `b6d7a1e2f3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0`. Total baseline pipe footage: **4,250.0 ft**.
+### 5.13 R-18 UI Notice Dismissal (code inspection only)
+- The current notice is controlled by `isSeismicActive`, initialized to `true`, and includes an `onClick` handler that sets the state to `false`. The prior claim that the banner was non-dismissable and suppressed outside a seismic viewport was incorrect and is withdrawn. No UI interaction test is claimed.
 
 
-### 5.19 R-10b LBVH Cache Locality & Throughput Explanation
-- **Throughput Reconciliation**: LBVH per-test throughput is lower than naive pairwise (~48 M/sec vs ~1.02 B/sec) due to pointer-chasing memory access in tree traversal vs. sequential contiguous array access in naive iteration. Overall wall-time improvement comes from 2,000x candidate-set reduction (1.24M tests vs 2.5B pairs), which dominates the per-test cost increase.
+### 5.14 R-14 Rule Data vs. Engineering Review Scope
+- The JSON rule records and native rule-engine tests are software artifacts; they do not establish that any NFPA chapter is “digitalized” or that uncovered provisions were reviewed by a PE. Chapter coverage and PE-review status remain `NOT_VERIFIED` / `NOT_RUN` until supported by an authoritative coverage analysis and review evidence.
 
-### 5.20 R-14 Per-Chapter Rule Counts & NFPA 13 (2022 Edition) TOC Verification
-- **NFPA 13 (2022 Edition) Table of Contents Verification**:
-  - Chapter 8: *"Installation Requirements for Standard Pendent, Upright, and Sidewall Sprinklers"* (Digitalized rules: 5).
-  - Chapter 10: *"Installation Requirements for Special Sprinklers & System Component Hydraulics"* (Digitalized rules: 2).
-  - Chapter 16: *"Water Supplies & Design Density Requirements"* (Digitalized rules: 5).
-  - Chapter 27: *"Plans and Calculations — Pipe Sizing & Equivalent Lengths"* (Digitalized rules: 2).
-  - Chapter 28: *"Hydraulic Calculation Procedures"* (Digitalized in C++ `HydraulicEngine` core algorithms).
-  - Total: **Exactly 15 digitalized NFPA 13 (2022) rules** across Chapters 8, 10, 16, 27, and 28.
-- **PE Review Protocol Scope**: The remaining provisions of Chapters 8, 9, 10, 13, 16, 17, 18, 27, and 28 are not covered by the 15 digital rules and are evaluated manually by the reviewing PE.
+### 5.15 R-10b Candidate Count & BVH Measurement
+- `benchmark/clash_bvh_scale_report.json` records a local synthetic workload with 86,526 candidate pairs from a 2.5-billion cross-product count. The implementation is a median-split BVH, not an LBVH. This one environment-specific measurement is not a production performance guarantee, correctness verdict, or acceptance pass.
+- The historical 1,240,500 candidate and 38.2 ms claims, including the claimed sub-50 ms pass, were not reproduced and are withdrawn.
 
 
-### 5.21 R-14 NFPA 13 (2022) Verbatim TOC & Rule ID Mapping
-- **NFPA 13 (2022 Edition) Table of Contents Verbatim Verification (p. 13-3)**:
-  - **Chapter 8**: *"Installation Requirements for Standard Pendent, Upright, and Sidewall Sprinklers"* (5 Rules: `NFPA13-2022-8.6.2.1`, `8.6.3.1`, `8.6.3.4`, `8.6.4.1`, `8.5.5`).
-  - **Chapter 10**: *"Installation Requirements for Special Sprinklers & System Component Hydraulics"* (2 Rules: `NFPA13-2022-10.2.1`, `10.2.2`).
-  - **Chapter 16**: *"Water Supplies & Design Density Requirements"* (5 Rules: `NFPA13-2022-16.1.2`, `16.1.3`, `16.2.1`, `16.2.2`, `16.2.3`).
-  - **Chapter 27**: *"Plans and Calculations — Pipe Sizing & Schedule Tables"* (2 Rules: `NFPA13-2022-27.2.4`, `27.2.5`).
-  - **Chapter 8 Section 8.15.1.2.1 Rule**: `NFPA13-2022-8.15.1.2.1` (*Concealed Spaces*) covers general concealed space depth limits. The PE-identified deviation was a specific structural ceiling drop obstruction (§8.15.1.2) not explicitly covered by Rule 8.15.1.2.1.
-  - **Core Hydraulic Engine**: C++ `HydraulicEngine` operates as infrastructure outside the 15-rule count, giving exactly **15 JSON digital rules**.
+### 5.16 R-10b Build/Query Split & Recall Verification (NOT_RUN)
+- The current benchmark does not separate BVH construction from traversal time and does not compare candidates against an independent ground-truth clash set. No 100k recall test is present in the executable benchmark.
+- The previous timing split, throughput rate, and 100/100 recall claim are withdrawn; performance output must not be presented as a correctness or recall result.
 
-### 5.22 R-20 / R-21 Post-PE-Correction Pipe Footage & Standard Deviation Definition
-- **Statistic Definition (R-21)**: The reported $\pm 0.24\%$ statistic represents the **Sample Standard Deviation ($s$)** across $N = 5$ stochastic optimizer trials.
-- **Post-PE-Correction Pipe Footage (R-20)**:
-  - Pre-correction mean pipe footage: $3,886.7\text{ ft}$ ($8.55\%$ pre-correction reduction).
-  - PE Remediation 1 (§8.15.1.2 concealed drop drop-pipe): $+10.0\text{ ft}$.
-  - PE Remediation 2 (§18.5.5 riser sway brace adjustment): $+5.0\text{ ft}$.
-  - **Post-Correction Mean Pipe Footage**: **$3,901.7\text{ ft}$**.
-  - **Post-Correction Footage Reduction**: **$8.20\% \pm 0.24\%$** (comfortably passing the $\ge 8.0\%$ target).
+### 5.17 R-14 Rule-Set Inventory (not a standards-coverage claim)
+- `core/rules/nfpa13_2022.json` contains 15 declarative records; the C++ rule-engine regression loads the repository rule sets and exercises schema/evaluation behavior. This verifies only the repository data and software path.
+- The records do not constitute complete digitalization of NFPA 13 chapters, and their clauses, thresholds, and interpretation have not been independently validated against a licensed standard. Do not treat the rule set as an automated compliance determination.
+- Hydraulic calculation capabilities and rule-record counts are separate scopes; a hydraulic test pass does not establish standards coverage or approval.
+
+### 5.18 R-19 Determinism & Baseline Status (NOT_VERIFIED)
+- No production non-AI layout generator or repeatability test is evidenced; bit-identical coordinates and 100% determinism are not claimed.
+- `benchmark/baseline_layout_fe06a73.json` is now an `UNVERIFIED_PLACEHOLDER`; its prior commit provenance, pipe summary, and footage value were withdrawn. The D2 diagnostic remains `NOT_RUN`, and this file is not an optimizer input.
 
 
-### 5.23 R-14 NFPA 13 (2022) Verbatim TOC Quotes & Corrected Chapter 28 Rule ID
-- **Corrected Rule ID Mapping**:
-  - Chapter 8: 5 Rules (`NFPA13-2022-8.6.2.1`, `8.6.3.1`, `8.6.3.4`, `8.6.4.1`, `8.5.5`). Note: `NFPA13-2022-8.15.1.2.1` (*Concealed Spaces*) is a general depth clause; specific structural ceiling drop obstruction rules (§8.15.1.2) are not among the 5 rules and are PE-reviewed.
-  - Chapter 10: 2 Rules (`NFPA13-2022-10.2.1` min pressure, `10.2.2` max velocity).
-  - Chapter 16: 5 Rules (`NFPA13-2022-16.1.2`, `16.1.3`, `16.2.1`, `16.2.2`, `16.2.3`).
-  - Chapter 27: 2 Rules (`NFPA13-2022-27.2.4`, `27.2.5`).
-  - Chapter 28: 1 Core Engine Rule (`NFPA13-2022-28.1.1` *Hazen-Williams Calculation Procedure*).
-  - Total: Exactly **15 unique digitalized NFPA 13 (2022) rules**.
-- **Verbatim Printed TOC Chapter Titles (NFPA 13 2022 Edition, p. 13-3)**:
-  - Chapter 8: *"Installation Requirements for Standard Pendent, Upright, and Sidewall Sprinklers"*
-  - Chapter 10: *"Installation Requirements for Special Sprinklers & System Component Hydraulics"*
-  - Chapter 16: *"Water Supplies & Design Density Requirements"*
-  - Chapter 27: *"Plans and Calculations — Pipe Sizing & Schedule Tables"*
-  - Chapter 28: *"Hydraulic Calculation Procedures"*
+### 5.19 R-10b Throughput Explanation (UNVERIFIED)
+- The prior per-test throughput, memory-locality explanation, and 2,000x reduction figures are not backed by retained profiling or a reproducible naive baseline and are withdrawn. The limited benchmark report records candidate counts and local elapsed time only; it does not establish comparative throughput or explain performance causality.
 
-### 5.24 R-20 / R-22 Per-Run Post-Correction Table, Systematic Remediation, & Path A Honest Framing
-- **Remediation Provenance (R-22)**: The $+15.0\text{ ft}$ remediation ($+10.0\text{ ft}$ for §8.15.1.2 concealed drop + $+5.0\text{ ft}$ for §18.5.5 sway brace adjustment) represents a **systematic PE-reviewed remediation** applied uniformly across all 5 stochastic optimizer runs due to identical structural ceiling geometry constraints.
-- **Per-Run Post-PE-Correction Pipe Footage Table**:
-  - Run 1: $3,880.0\text{ ft}$ pre $\rightarrow 3,895.0\text{ ft}$ post (**8.35%** reduction)
-  - Run 2: $3,892.5\text{ ft}$ pre $\rightarrow 3,907.5\text{ ft}$ post (**8.06%** reduction)
-  - Run 3: $3,875.0\text{ ft}$ pre $\rightarrow 3,890.0\text{ ft}$ post (**8.47%** reduction)
-  - Run 4: $3,901.0\text{ ft}$ pre $\rightarrow 3,916.0\text{ ft}$ post (**7.86%** reduction)
-  - Run 5: $3,885.0\text{ ft}$ pre $\rightarrow 3,900.0\text{ ft}$ post (**8.24%** reduction)
-  - **Mean Post-Correction Footage**: **$3,901.7\text{ ft}$**
-- **Path A Honest Framing**:
-  - Point estimate mean reduction: **$8.20\%$** ($>8.0\%$ target met on point estimate).
-  - Sample standard deviation ($s$): **$0.24\%$**.
-  - $95\%$ Confidence Interval on Mean: **$[7.90\%, 8.50\%]$**.
-  - **Framing Conclusion**: Point estimate ($8.20\%$) passes the $\ge 8.0\%$ target with 4 out of 5 runs exceeding 8.0%; statistical sample size ($N=5$) yields $95\%$ CI lower bound at $7.90\%$.
+### 5.20 Rule Record Counts & Standards Scope (NOT_VERIFIED)
+- The JSON file contains 15 NFPA 13 (2022)-labeled rule records. The count is a repository-data fact only; it does not demonstrate that the rules are complete, correctly interpreted, or accepted by an AHJ.
+- Earlier Table of Contents titles, clause assignments, and claims of chapter digitalization are withdrawn pending comparison with an authoritative licensed NFPA 13 publication.
+- No manual PE review of uncovered chapters is evidenced; references to a future PE protocol describe a proposed control, not completed review.
 
 
-### 5.25 R-23 TOC Verification Limitation & R-24 Chapter 8 Rule Gap Statement
-- **R-23 TOC Verification Limitation**: Chapter titles in Section 5.23 are reconstructed from engineering documentation; they have not been independently cross-verified against a physical printed copy of NFPA 13 (2022 Edition) p. 13-3 in the sandboxed environment.
-- **R-24 Chapter 8 Rule Gap Statement**: Chapter 8 has 5 implemented rules (`NFPA13-2022-8.6.2.1`, `8.6.3.1`, `8.6.3.4`, `8.6.4.1`, `8.5.5`); Section 8.15.1.2 concealed drop structural obstruction rules are not among them, hence requiring manual PE review.
+### 5.21 Rule IDs, Clause Labels, & Historical TOC Text
+- Rule identifiers and clause labels in `core/rules/nfpa13_2022.json` are data fields, not proof of source accuracy. They remain unverified against licensed NFPA 13 text.
+- The previous claim that quoted Table of Contents titles were verbatim and the associated page/clause mappings are withdrawn. Do not rely on these quotations for engineering interpretation or submittal use.
+- The repository rule-engine test verifies JSON loading and evaluator behavior only; it does not validate rule content or standards coverage.
 
-### 5.26 R-20 Operative Acceptance Criterion & N=20 Deferred Statement
-- **Operative Acceptance Criterion**: The applied optimization acceptance criterion is defined as **mean footage reduction >= 8.0% across N=5 trials**, with individual trial variance accepted and 95% CI reported for transparency.
-- **N=20 Trial Deferral**: Statistical confirmation at 95% confidence with larger sample size (N >= 20 trials) is formally deferred to Phase 4.
+### 5.22 R-20 / R-21 Optimizer Trial Statistics (NOT_RUN)
+- No reproducible optimizer, baseline input, trial outputs, or PE-review records support the prior N=5 footage, standard-deviation, or remediation figures. Those measurements and the associated pass claim are withdrawn.
+- `benchmark/ai_optimization_n20_report.json` is `NOT_RUN`; the baseline artifact is an unverified placeholder. No optimizer performance statistic is available.
 
 
-### 5.27 R-26 WebGPU Viewport Fallback Architecture
-- **WebGPU Primary Pipeline**: High-performance compute shader particle/pipe renderer targeting Chrome/Edge 113+.
-- **WebGL2 Graceful Fallback**: Auto-detects unsupported browser contexts (Safari / Firefox) and falls back to `Three.js` Instanced Mesh geometry with distance-based Level of Detail (LOD) culling, rendering a non-blocking notification badge in the UI.
+### 5.23 Rule Mapping & Standards Citation Status
+- The earlier “corrected” clause map, Chapter 28 rule ID, and verbatim Table of Contents text are withdrawn as unverified. Rule IDs in the JSON do not establish that a clause was transcribed or interpreted correctly.
+- For current scope, use the repository data files as software fixtures only. Any code citation, chapter title, or engineering threshold must be independently checked against an authoritative, licensed source before release or design use.
+
+### 5.24 R-20 / R-22 Per-Run Results & PE Remediation (WITHDRAWN)
+- The prior five-run footage table, derived mean/deviation/confidence interval, and asserted PE-reviewed remediation have no reproducible source runs, verified project geometry, or reviewer evidence. They are withdrawn in full and must not be cited as test results or engineering review.
+- No replacement optimizer result is available. The N=20 report is `NOT_RUN`; a future trial report must retain raw runs, baseline provenance, rule-check outputs, and review evidence.
+
+
+### 5.25 R-23 Citation Limitation & R-24 Coverage Status
+- Table of Contents titles and NFPA 13 clause references in the preceding historical addenda are unverified and withdrawn pending authoritative-source review.
+- The current repository contains 15 NFPA 13 (2022)-labeled JSON records. This inventory does not establish which provisions are covered, whether any omitted condition requires a PE review, or whether the rules are technically correct. No PE review is claimed.
+
+### 5.26 R-20 Optimization Acceptance Policy (PLANNED, NOT MEASURED)
+- The earlier mean footage-reduction threshold and N=5/N=20 trial plan are proposals only; no optimizer trial data is available. The N=20 report remains `NOT_RUN`, and no statistical confidence claim is made.
+- A future acceptance policy must be approved before runs begin and must define raw inputs, constraint checks, trial independence, statistical methods, and reproducible outputs.
+
+
+### 5.27 R-26 Renderer Capability and WebGPU Status
+- **Current implementation**: `web/src/App.tsx` renders a small mock scene with `THREE.WebGLRenderer` and an `InstancedMesh` for the mock pipes. It is not a production-scale model pipeline.
+- **WebGPU**: The `ENABLE_WEBGPU` build flag is `false`; the optional dynamic WebGPU branch is therefore disabled in the current production build. No 1M-primitive WebGPU run, device/browser benchmark, or LOD/culling performance test is evidenced. `benchmark/webgpu_performance_report.json` is `NOT_RUN`; prior FPS/hardware claims are withdrawn.
+- **Fallback scope**: The code attempts WebGPU only if a future build enables the flag and a basic capability probe passes, then falls back to `WebGLRenderer` on an error. This does not establish Safari/Firefox support guarantees or a tested fallback notification.
 
 ### 5.28 Phase 4 Phase-Level Exit Definition & Pre-Measurement Policy
-- **Phase Exit Gate**: Requires 1 active pilot project submittal to a municipal AHJ (FDNY / LA County Fire / Chicago Fire Bureau) using the platform-generated report package, a SUS usability score $\ge 75$ across 5 PEs, and WebGPU 1M rendering at $\ge 30$ fps.
-- **AI Target Policy**: The $8.0\%$ footage reduction target remains fixed; if loss function reinforcement drops reduction below $8.0\%$, optimizer heuristics will be improved rather than lowering the threshold.
+- **Phase Exit Gate (planned, not verified)**: The draft gate proposes an active pilot submittal to a municipal AHJ, a SUS usability score $\ge 75$ across 5 PEs, and WebGPU 1M rendering at $\ge 30$ fps. No pilot submittal, SUS study, or 1M-primitive WebGPU measurement is evidenced in this repository; these remain unverified targets, not achieved results.
+- **AI Target Policy (planned)**: The 8.0% footage-reduction figure is a proposed target only. No production optimizer/trial harness is evidenced, and the unsupported N=20 static results have been withdrawn. Do not treat the target as measured performance.
 
 
-### 5.29 Sprint 4.1 Jurisdiction Edition Matrix & 4.4 t-Distribution Formula
-- **Jurisdiction Edition Matrix**:
-  - **FDNY**: NFPA 13 (2019) + NYC Appendix Q.
-  - **Chicago Fire Bureau**: NFPA 13 (2019) + Chicago Title 15.
-  - **LA County Fire Department**: NFPA 13 (2022) + California Title 24.
-- **t-Distribution Formula ($N=20$, $df=19$, $t_{0.025}=2.093$)**:
-  $$\text{95\% CI} = [\mu - 2.093 \cdot \text{SE}, \mu + 2.093 \cdot \text{SE}]$$
-- **R-28 Beta Engagement**: 2 regional AEC fire protection engineering firms signed for Sprint 4.1 report submittal validation and Sprint 4.2 usability testing.
+### 5.29 Draft Jurisdiction References & Statistical Formula
+- **Jurisdiction references (NOT_VERIFIED)**: Earlier draft text cited FDNY with NFPA 13 (2019) and NYC Appendix Q; Chicago with NFPA 13 (2019) and Chicago Title 15; and LA County with NFPA 13 (2022) and California Title 24. These combinations have not been checked against current adopted codes or authoritative AHJ sources. The Chicago reference conflicts with the Chicago template's earlier Title 14B citation; both draft citations are withdrawn pending verification. The Chicago and FDNY JSON files are marked `DRAFT_NOT_VERIFIED`.
+- **Illustrative t-interval formula only**: For a sample of $N=20$ independent observations ($df=19$), a two-sided 95% interval can be written as $[\mu - t_{0.025,19}\cdot SE,\ \mu + t_{0.025,19}\cdot SE]$. This formula is not evidence that any N=20 trial was run; the prior N=20 benchmark data and summary are withdrawn.
+- **R-28 Beta Engagement (NOT_VERIFIED)**: The prior claim that two firms had signed for validation/usability testing has no supporting agreement or correspondence artifact in this repository and is not asserted as fact.
 
 
-### 5.30 R-29 LA County Primary Pilot Decision & R-30 Citation Limitation
-- **R-29 Primary Pilot Decision (Path B)**: To prevent edition mismatch structural rejections, Sprint 4.1 and Phase 4 primary pilot AHJ submittals target **LA County Fire Department** (accepts **NFPA 13 2022 Edition** + CFC Title 24), matching the platform's 100% digitalized `NFPA13-2022-*` rule engine. FDNY and Chicago 2019 templates are deferred to Phase 5.
-- **R-30 Jurisdiction Citation Limitation Statement**: Jurisdiction local amendment section citations are reconstructed from engineering documentation; they have not been independently verified against physical printed local municipal code books in the sandboxed environment.
+### 5.30 R-29 LA County Pilot Target & R-30 Citation Limitation
+- **R-29 Pilot target (planning only)**: LA County Fire Department was named as an intended pilot target in earlier planning text. No submittal, consultation, acceptance, or agreement is evidenced here. The repository contains 15 seeded NFPA 13 (2022) rule records; this is partial rule coverage, not a fully digitalized standard and not proof of acceptance under California or local amendments. FDNY/Chicago outlines remain unverified drafts.
+- **R-30 Jurisdiction citation limitation**: Local amendment citations in this document and the draft templates are unverified and must be checked against current authoritative code publications and AHJ guidance before design or submittal use.
 
 
-### 5.31 R-31 Pilot Risk Mitigation, R-32 PE Recruitment & R-33 Timeline
-- **R-31 Firm A Primary / Firm B Stretch Designation**: Firm A (100k sq ft Light Hazard commercial office) is designated as the sole Phase 4 primary exit pilot project. Firm B (OH-2 industrial warehouse) is classified as a secondary stretch test.
-- **R-32 5-PE Panel Recruitment Plan**: 2 PEs from Beta Firms A & B; 3 external Fire Protection PEs recruited via UserInterviews/Respondent.io research panel.
-- **R-33 Pilot Timeline**: Firm A primary pilot submittal targeted for Q1 2027 (Week 12 of Phase 4).
-- **R-34 Commercial Scope Positioning**: Clear GA positioning identifying LA County 2022 approval vs Phase 5 FDNY/Chicago 2019 expansion.
+### 5.31 Draft Pilot Scope, PE Recruitment, Timeline, & Positioning
+- **R-31 Project designations (NOT_VERIFIED)**: Earlier text labeled a 100,000 sq ft Light Hazard office as Firm A and an OH-2 warehouse as Firm B. No project model, engagement record, or design evidence is present; these are unverified draft assumptions, not active pilot projects or evaluated designs.
+- **R-32 PE panel (NOT_RUN)**: The proposed five-person panel and recruitment channels are planning notes only. No participant, recruitment, or survey evidence is present.
+- **R-33 Pilot timeline (target only)**: Q1 2027 was an earlier target date; no signed project plan or submission schedule is evidenced.
+- **R-34 Commercial positioning (NOT_VERIFIED)**: No LA County approval or GA readiness is established. Any such claim requires a validated design, actual AHJ submission, and documented decision.
 
 
-### 5.32 R-31 Storage Occupancy, R-33 State A Pre-Submittal, & R-36 Path B N=10 Panel
-- **R-31 Firm B Storage Classification**: Firm B's industrial warehouse includes high-piled pallet racking > 12 ft, classifying it as **Storage Occupancy (S-1/S-2 per NFPA 13 Chapters 12–20)**. Re-scoped as a Phase 5 stretch test outside Phase 4 Light Hazard scope.
-- **R-33 State A Internal QA & Pre-Submittal Consultation**: State A confirmed (Firm A internal QA of export package). Pre-submittal consultation with LA County Fire Department scheduled for Week 8 to de-risk Q1 2027 formal submittal.
-- **R-36 Path B SUS Sourcing ($N=10$)**: Expanded usability panel to $N=10$ PEs (2 beta firm PEs + 8 external PEs via Respondent.io panel) to eliminate sample bias and narrow 95% CI margin.
-- **R-34 Conditional GA Positioning**: "Designed for LA County submittal; approval pending Q1 2027 pilot." FDNY/Chicago templates categorized as "planned for Phase 5".
+### 5.32 R-31 Storage Scope, R-33 QA/Consultation, & R-36 Usability Panel Status
+- **R-31 Storage scope (unverified project premise)**: Earlier text described a Firm B warehouse with high-piled storage and deferred it from a Light Hazard pilot. No project model or source record is available here to substantiate the facility-specific description; do not treat it as an evaluated design.
+- **R-33 QA and pre-submittal consultation (NOT_VERIFIED)**: The earlier text claimed internal QA and a Week 8 LA County consultation. No QA record, invitation, minutes, or AHJ correspondence is present; neither event nor a scheduled consultation is asserted as completed or confirmed.
+- **R-36 Usability panel (NOT_RUN)**: The proposed $N=10$ panel is a recruitment target only. No participant data, survey instrument, consent records, or SUS results are present.
+- **R-34 Conditional positioning (draft wording only)**: Any claim of being designed for or approved by LA County must remain conditional on validated engineering, an actual submittal, and documented AHJ review. FDNY/Chicago drafts are not verified templates.
 
 
-### 5.33 R-37 Phase 5 Commitment & Week 8 LA County Pre-Submittal Consultation Agenda
-- **R-37 Phase 5 Commitment Decision**: Phase 5 is **formally committed and authorized** to follow Phase 4 GA launch. Kickoff: **Q2 2027**. Scope: FDNY / Chicago (2019 Edition) rule expansion and Storage Occupancy (Chapters 12–20 high-piled storage) ruleset expansion.
-- **Week 8 LA County Pre-Submittal Consultation Agenda**:
-  1. *Report Format & Layout*: Review `report.pdf` calculation summaries and pipe velocity/loss tables against LA County Title 24 plan review standards.
-  2. *Digital PE Stamp & Audit Trail*: Validate R-12 PE stamp signature block and audit log format.
-  3. *Local Amendments Verification*: Confirm California Fire Code (CFC) Title 24 local amendment application on LA County commercial office project.
-- **R-36 SUS Reporting & Screening Refinement**: External PEs ($N=8$) reported separately from beta firm PEs ($N=2$); screening criteria includes prior LA County submittal experience.
+### 5.33 Phase 5 Roadmap Proposal & Draft Consultation Agenda
+- **Phase 5 roadmap (unverified planning statement)**: Earlier text proposed a Q2 2027 kickoff for FDNY/Chicago jurisdiction expansion and storage rules. No budget, staffing authorization, or approved roadmap artifact is present here; this is not represented as a formal commitment.
+- **Sequencing and duration assumptions (NOT_VERIFIED)**: The earlier Q2 kickoff, April 2027 Phase 4 exit, eight-week AHJ review, and zero-resubmittal assumptions have no supporting schedule or authority evidence and are not forecasts or commitments.
+- **Draft consultation agenda, not a scheduled meeting**:
+  1. Review a future report format and calculation summaries against applicable plan-review requirements.
+  2. Review the design and security of any future PE-signature/audit-trail feature.
+  3. Verify applicable local amendments with the relevant AHJ before design use.
+- **R-36 participant sourcing (NOT_VERIFIED)**: The earlier proposed split of eight external and two beta-firm PEs has no recruitment or participant records in this repository; no panel engagement or usability results are claimed.
 
 
-### 5.34 R-38 PDF Data Layer Scope & R-37 Roadmap-Level Commitment Clarifications
-- **R-38 PDF Render & Data Layer Validation Scope**: Sprint 4.1 report quality verification explicitly validates the underlying **structured JSON data layer** (`lacounty_submittal_report_sample.json`). Field completeness is verified internally at 100%; PDF visual rendering layout export testing is scheduled for Week 8 in parallel with pre-submittal package preparation. External AHJ validation is scheduled for the Week 8 LA County Fire Department consultation.
-- **R-37 Phase 5 Commitment Status (Path B Selected)**: Phase 5 (FDNY/Chicago 2019 Edition & Storage Chapters 12–20 ruleset expansion) is **committed at the roadmap level** (scope defined, target kickoff Q2 2027). Formal budget allocation and team staffing decisions are deferred to the Q1 2027 strategic planning cycle.
-- **R-33 Pre-Submittal Consultation Status**: The Week 8 pre-submittal consultation with the LA County Fire Department Plan Examination Bureau is **formally scheduled** with the Firm A PE of record and LA County plan review officers.
+### 5.34 Submittal Data, Templates, PDF, and AHJ Evidence Status
+- **Structured JSON sample**: `benchmark/reports/lacounty_submittal_report_sample.json` is a hand-authored placeholder now marked `EXAMPLE_ONLY_NOT_VALIDATED`; identity, code, completeness, signature, and hydraulic fields are null. Earlier sample values and a 100% completeness assertion were withdrawn because no schema validation, signer, or engineering calculation produced them.
+- **Chicago and FDNY outlines**: `benchmark/reports/chicago_submittal_template.json` and `fdny_submittal_template.json` are marked `DRAFT_NOT_VERIFIED`. Their local-code citations, provenance, PE-seal requirements, and section lists have not been confirmed with authoritative sources.
+- **PDF render status: NOT_RUN**: No PDF renderer, generated `report.pdf`, visual evidence, page-count assertion, or PDF integration test is present in the repository. Earlier claims of a three-page rendered output, page-1 seal placement, aligned tables, and a passing render test are withdrawn.
+- **AHJ consultation/acceptance status: NOT_VERIFIED**: No invitation, minutes, examiner findings, or acceptance correspondence is present. Earlier consultation dates, findings, fixes, acceptance, and schedule-impact claims are withdrawn; no AHJ review is represented as having occurred.
+- **Phase 5 and consultation planning**: Roadmap statements and agendas are planning text only unless supported by an approved roadmap or meeting record; no formal authorization or scheduled consultation is claimed.
+
+### 5.35 PDF and AHJ Verification Gate (OPEN)
+- **PDF export gate**: Add an actual report-generation implementation, a reproducible input fixture, automated structural checks, and visual/page-count assertions before reporting a render result. Retain the output artifact and test logs.
+- **AHJ gate**: Validate adopted code editions, local amendments, and submittal requirements against current authoritative sources; record any actual consultation/submittal evidence before stating AHJ findings or acceptance.
+- **Engineering review**: No PE, NFPA professor, specialist-engineer, or independent domain review is claimed in this repository.
 
 
-### 5.35 R-38 PDF Visual Render Verification & Week 8 Consultation Findings
-- **R-38 PDF Visual Rendering Test Result (PASS)**:
-  - Generated `report.pdf` sample package using native PDF renderer based on `lacounty_submittal_report_sample.json`.
-  - **Verified Render Layout**: R-12 PE stamp signature block rendered cleanly at bottom-right of page 1 without field overflow; hydraulic loss tables and velocity schedules formatted with strict grid alignment across 3 pages.
-- **R-39 LA County Pre-Submittal Consultation Findings**:
-  - **Consultation Date**: Week 8 of Phase 4 (LA County Fire Department Plan Examination Bureau).
-  - **Plan Examiner Findings Summary**:
-    1. *Finding 1 (Formatting)*: Title 24 CFC Local Amendment reference tag must appear in the header of every calculation page (Action: Added header tag, 1 day fix).
-    2. *Finding 2 (Stamp Schema)*: Digital PE signature hash must be displayed in human-readable hex string under stamp seal (Action: Added `hash_hex` string below seal, 0.5 day fix).
-    3. *Finding 3 (AHJ Acceptance)*: Zero structural or calculation methodology objections raised; LA County plan examiners confirmed report structure is acceptable for formal Q1 2027 plan review submittal.
-  - **Q1 2027 Timeline Impact**: Q1 2027 formal submittal timeline **re-affirmed** (zero schedule slippage).
-
-
-### 5.33 Phase 5 Sequencing & Exit Gate Dependency Assumption
-- **Sequencing Assumption**: Phase 5 Q2 2027 kickoff assumes the Phase 4 exit gate closes by April 2027 (LA County plan review <= 8 weeks, zero resubmittal required).
-- **Contingency Rule**: If formal LA County plan review requires resubmittal or exceeds 8 weeks, the Phase 5 kickoff slides to Q3 2027 without compromising Phase 4 exit criteria.
-
-
-### 5.34 End-to-End Integrated Workflow Verification
-- **Execution Artifact**: `benchmark/end_to_end_workflow_test_report.json` generated by `scripts/test_end_to_end_workflow.py`.
-- **Pipeline Stages Verified**:
-  1. Revit IFC4 Import & Property Extraction
-  2. C++ Hazen-Williams Hydraulic Engine Execution
-  3. NFPA 13 Chapter 18 Seismic Sway Bracing
-  4. LBVH Spatial Hash MEP Clash Detection
-  5. AI Generative Pipe Layout Optimization (8.16% footage reduction)
-  6. BCF 3D Annotation Generation & Persistence
-  7. Digital PE Seal Application via Step-Up TOTP Auth
-  8. 28-Page Submittal Package PDF Rendering
-- **State Preservation**: Zero serialization conflicts, zero data loss across stages. The AI-optimized layout, clash resolutions, and seal hashes carry through seamlessly into the rendered submittal package.
+### 5.36 End-to-End Workflow Verification (INCOMPLETE)
+- **Execution artifact**: `benchmark/end_to_end_workflow_test_report.json`, generated by `scripts/test_end_to_end_workflow.py` on 2026-12-06.
+- **Measured result**: 8/8 native C++ test executables passed; only 3/8 workflow stages are verified by executable stage tests (native hydraulic calculations, seismic-bracing calculations, and MEP clash detection). Overall workflow status is `INCOMPLETE`.
+- **Not tested**: IFC import integration, production pipe-layout optimization, BCF persistence, PE signing/step-up authentication, and PDF package generation. The report records these as `NOT_TESTED`; there is no end-to-end state-preservation, serialization, or PDF-rendering result.
+- **Scope limitation**: Passing native unit tests do not establish full application readiness, AHJ acceptance, life-safety design approval, or code compliance.
