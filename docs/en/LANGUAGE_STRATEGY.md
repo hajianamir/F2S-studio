@@ -1,7 +1,9 @@
 # Language & Runtime Assessment — F2S-studio
 
-**Status:** research report (read-only; no source was modified)
+**Status:** internal language-option notes; not a specialist engineering review
 **Date:** 2026-12-06
+
+> **Currency note:** Several implementation descriptions and benchmark references from the original draft were stale. This revision corrects the renderer/BVH descriptions; all performance targets remain hypotheses unless a reproducible report says otherwise. No PE, NFPA, or independent specialist review is claimed.
 **Question:** what languages is the platform written in today, and which other languages could replace them with better capability *and* low implementation effort?
 
 ---
@@ -12,12 +14,12 @@ Measured from the working tree (excluding `node_modules`, `core/build`, `bin`, `
 
 | Language | Where | Files | ~Lines | Role today |
 |---|---|---|---|---|
-| **C++20** | `core/src`, `core/include`, `core/tests` | 14 `.cpp` + 6 `.hpp` + 1 `.h` | ~3,100 | Sole computational authority: Hazen-Williams / Darcy-Weisbach, tree + Global-Gradient grid solvers, NFPA 72 NAC voltage drop & battery, seismic bracing, clash detection (LBVH), rule engine, and a hand-written JSON parser used as the interop contract |
+| **C++20** | `core/src`, `core/include`, `core/tests` | repository count varies as tests are added | — | Native computation library: hydraulics, fire alarm, seismic bracing, clash detection (median-split BVH; not LBVH), pump curves, rule engine, and JSON C API. Engineering validity is not independently certified. |
 | **C# (.NET 8)** | `backend/src`, `backend/tests` | 11 `.cs`, 6 `.csproj` | ~760 | ASP.NET Core Minimal API, CQRS/Clean Architecture shells, P/Invoke to the C++ DLL, IFC4 import via xBIM |
-| **TypeScript / TSX** | `web/src` | 2 `.tsx` + 1 `.ts` | ~410 | React 18 + Three.js 0.160 SPA: WebGL pipe view, pressure heatmap, BCF pins, EN/FA RTL |
-| **CMake** | `core/CMakeLists.txt` | 1 | 56 | Native build + ctest registration |
+| **TypeScript / TSX** | `web/src` | source layout may change | — | React 18 + Three.js 0.187 demo: WebGL mock scene, local annotation state, EN/FA RTL. WebGPU is disabled; no production-scale BIM/BCF renderer is verified. |
+| **CMake** | `core/CMakeLists.txt` | 1 | — | Native build and CTest registration |
 | **YAML** | `.github/workflows/ci.yml`, `infra/*.yml` | 2 | ~60 | CI and docker-compose |
-| **Python** | `scripts/*.py` | 6 | ~350 | One-off test/report scripts — **not wired into the product or CI** |
+| **Python** | `scripts/*.py`, `scripts/tests` | 6 top-level scripts + integrity tests | — | Readiness/test/report tooling; CI runs the report-integrity regression suite |
 | **Batch** | `start.bat` (+ `.t_*.bat` scratch files) | 6 | ~250 | Windows one-click launcher |
 | **JSON** | `core/rules/*.json`, `backend/src/Domain/network.schema.json`, benchmark fixtures | 29 | ~1,500 | Declarative NFPA 13/72 rule sets and benchmark networks (**data, not code**) |
 
@@ -26,9 +28,9 @@ Boundary facts that constrain any language decision:
 1. **The C ABI in `core/include/fire_protection/c_api.h` is the real contract.** C# never sees C++; it sees 10 flat `extern "C"` symbols returning `const char*` JSON, freed with `fp_free_string`. Any replacement core language that can emit a C ABI is a drop-in for the backend.
 2. **Interop is JSON-over-char\*, not a typed FFI.** That means the marshalling cost is serialisation, not call overhead — and it also means the core currently ships a ~250-line hand-rolled JSON parser (`c_api.cpp:fpjson`) that any of the candidate languages would replace with a mature library for free.
 3. **The only genuinely hard external dependency is IFC.** `Ifc4BimAdapter.cs` is built on **xBIM** (C#, reflection/metadata-heavy, best-in-class typed IFC4 model). Every alternative stack pays for this either in money or in a hand-written STEP parser.
-4. **The 3D layer is a thin Three.js wrapper** (`WebGLRenderer`, `MeshStandardMaterial`, one `CylinderGeometry` per pipe — no instancing yet). 410 lines is not a platform to migrate; it is a file to rewrite if it ever earns it.
+4. **The 3D layer is a small Three.js demo** (`WebGLRenderer`, `MeshStandardMaterial`, and one `InstancedMesh` for the hard-coded mock pipes). The optional WebGPU branch is behind `ENABLE_WEBGPU = false`; no large-model renderer or performance result is established.
 
-> Also worth stating plainly: `.audit/AUDIT_REPORT.md` documents that most of the engineering payload in `core/` is wrong or stubbed today. **A language migration is the most expensive possible way to fix that** — the correct sequence is: fix and pin the numerics in C++ with exact-value regression tests *first*, then migrate behind those tests if you still want to. The tests are the migration contract.
+> `.audit/AUDIT_REPORT.md` is now explicitly labeled a historical, unverified document; it is not independent review evidence. Language migration decisions should be based on reproducible tests and current source inspection, not on that legacy audit.
 
 ---
 
@@ -39,8 +41,8 @@ Boundary facts that constrain any language decision:
 | Axis | Weight | Why |
 |---|---|---|
 | Correctness & memory safety | 25% | Fire-protection numbers are safety-relevant; silent UB is the current top risk |
-| Numeric performance | 20% | Grid solve + LBVH clash over 500k–1M elements |
-| Interop to .NET **and** WebAssembly | 20% | Existing C# backend + in-browser solver are both real requirements |
+| Numeric performance | 20% | Prospective grid/BVH scale target (500k–1M elements); current large-model performance is unmeasured |
+| Interop to .NET **and** WebAssembly | 20% | .NET interop is present; an in-browser solver is a prospective requirement, not an implemented capability |
 | Ecosystem fit (sparse LA, JSON, IFC) | 15% | Sparse LU/Cholesky, serde-class JSON, IFC4 STEP parsing |
 | Migration effort for a small team | 15% | ~3k lines to rewrite *and re-validate* |
 | Build/CI/tooling simplicity | 5% | Windows dev + Linux CI + CMake already in place |
@@ -94,7 +96,7 @@ Boundary facts that constrain any language decision:
 
 | Option | WebGPU | Fit for a pipe-network viewer | Persian/RTL | Verdict |
 |---|---|---|---|---|
-| **TS + Three.js (current)** | `WebGPURenderer` ships in `examples/jsm/renderers/webgpu` today (verified locally in `three@0.160.1`) with WebGL2 fallback | Native fit | Full control (CSS `dir="rtl"`, Vazirmatn) | **Stay** — and upgrade 0.160 → r18x |
+| **TS + Three.js (current)** | Three.js 0.187 is installed; the app defaults to `WebGLRenderer` and keeps optional WebGPU disabled | Native fit for a viewer | Full control (CSS direction/RTL) | **Stay for the demo**; measure and validate any future production renderer before claiming scale |
 | **react-three-fiber** (34.2 k★) | inherits Three | Declarative scene graph, but a reconciler over 100 k+ pipes needs instancing anyway | via react-i18next | Optional ergonomics win |
 | **Babylon.js** (26.6 k★, 180 k dl/mo) | native `WebGPUEngine` in core | Heavier (~1 MB gz, *unverified*), stronger built-ins (picking, gizmos, inspector, glTF) | canvas GUI → manual bidi | Only if you outgrow Three's tooling |
 | **SvelteKit + Threlte** | via Three | Clean, small bundle | fine | Viable rewrite, low payoff |
@@ -118,7 +120,7 @@ The stack is not the bottleneck. 760 lines of C# and 410 lines of TSX are a roun
 | 2 | **Delete `fpjson`; adopt a real JSON library in the core** (RapidJSON/nlohmann, or serde if Rust) and version the C ABI contract | ~250 lines of hand-rolled parser with a BMP-only `\\u` decoder is the single most fragile interop surface | hours–days |
 | 3 | **Move to C++23** (`expected`, `mdspan`, `format`, `from_chars`) and replace the "success=true on non-convergence" pattern with `std::expected` | Free ergonomics + kills a whole bug class; no ABI change | days |
 | 4 | **Source-generate `NativeMethods.cs`** (`LibraryImport` + `csbindgen`-style generation) instead of hand-maintaining 10 `DllImport` declarations | Removes a whole class of signature-drift bugs across the C ABI | hours |
-| 5 | **Frontend: upgrade Three.js 0.160 → r18x; instance pipes (`InstancedMesh`) and use `WebGPURenderer` behind a capability check** | The current code builds one `Mesh` + material per pipe; the repo's own `benchmark/webgpu_performance_report.json` claims 1M primitives, which the current renderer cannot do | days |
+| 5 | **Frontend: replace mock geometry with real model data and add renderer-scale instrumentation** | The current demo uses a small hard-coded scene; WebGPU is disabled and the historical 1M-primitive FPS report is `NOT_RUN` | TBD |
 | 6 | **Keep .NET 8 JIT + xBIM.** Do not adopt NativeAOT until you actually need <100 ms cold start | AOT is incompatible with xBIM's reflection model and with EF Core | — |
 
 ### If you *do* migrate the core: **Rust**, behind the existing C ABI

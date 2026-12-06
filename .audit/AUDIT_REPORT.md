@@ -1,13 +1,15 @@
-# F2S-studio Engineering Code Audit Report
+# F2S-studio Historical Engineering Audit Notes — UNVERIFIED
 
-**Scope:** All engineering calculation code in core/ (C++20 computational kernel), the C API, the .NET backend interop/API, and the test suite.
-**Method:** Full source read of every engineering file; every formula re-derived and independently re-computed (verbatim ports run numerically); authoritative standards consulted (NFPA 13/72, NEC Ch.9 Table 8, Hazen-Williams, Hardy Cross, IEEE 485); specialist review across hydraulics, fire alarm (NFPA 72), seismic (NFPA 13 Ch.18), and software integrity/native interop. Audit only - NO repository source was modified.
+> **Evidence status: NOT_INDEPENDENTLY_VERIFIED; NOT A CURRENT ENGINEERING REVIEW.** This legacy document contains technical, numerical, standards, and repository-state assertions that have not been independently verified in this work and may be stale. Treat every finding below as a candidate for re-checking, not as an established fact or current test result. No PE, NFPA professor, specialist-engineer, or independent expert review is claimed.
 
-## Executive verdict
+**Scope (as the legacy document described it; not corroborated):** Engineering calculation code in `core/`, the C API, the .NET backend interop/API, and the test suite.
+**Method attribution (withdrawn as unsupported):** The previous version claimed full-source review, independent numerical re-computation, authoritative standards consultation, and specialist domain review. No reviewer identity/credentials, calculation worksheet, source citations, or review artifact is available here to substantiate those claims. They must not be repeated as verified provenance.
 
-The repository advertises a production-grade fire protection design and simulation platform. In reality every headline engineering calculation is either wrong, fabricated, or a stub, and several advertised capabilities do not exist in code at all. The plumbing (unit conversions, memory management, P/Invoke marshalling, CMake registration) is implemented correctly but is wired to non-functional payloads. This code must not be used for any fire-protection design, hydraulic, alarm, or seismic calculation until the Critical and High findings below are remediated and backed by exact-value regression tests.
+## Historical verdict (unverified and not current)
 
-| Domain | Advertised capability | Actual state |
+The legacy report made broad claims about calculation correctness, fabricated results, and missing capabilities. Those assertions are not a verified assessment of the current checkout; repository code and tests have changed since the report was written. This file is not a design approval, code-compliance opinion, safety assessment, or remediation result. Re-check the source and run reproducible tests before relying on any item below.
+
+| Domain | Previously advertised capability | Prior unverified assertion |
 |---|---|---|
 | Hydraulics | HW + Darcy-Weisbach, tree + Hardy Cross grid, pump operating point | HW off by 2.31x; tree ignores flow accumulation; grid collapses flows to 0; pump curve absent |
 | Fire alarm | NAC voltage drop + battery per NFPA 72 | Structurally sound, but silent gauge default, hardcoded 20.4V floor, unwired derating, overridden margin, weak tests |
@@ -165,4 +167,6 @@ InteropTests.cs:10-23 has exactly two facts - a unit conversion and a Domain obj
 - MEDIUM: A5, B1, B2, B3, B4, B7, D3, E5.
 - LOW/QUALITY: A6, B5, B6, E4 notes, F (missing features), G modernization.
 
-Report compiled from full source review, independent numeric re-implementation of every formula, specialist domain review (hydraulics/numerical methods, NFPA 72 fire alarm, NFPA 13 Ch.18 seismic, software integrity/native interop), and authoritative standards consultation. Audit only - no repository source files were modified.
+## Provenance and revalidation notice
+
+The previous closing statement attributing this report to a full source review, independent formula re-implementation, specialist domain review, and authoritative standards consultation is withdrawn because supporting reviewer identities, credentials, calculations, and citations are not available in this repository. No independent specialist or expert review is claimed in this work. The observations above are preserved only as historical leads; they must be checked against the current source and reproducible tests, and standards-related statements require authoritative-source review before engineering use.

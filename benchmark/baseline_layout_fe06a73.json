@@ -1,17 +1,12 @@
 {
-  "commit_hash": "fe06a73",
-  "total_pipe_footage_ft": 4250.0,
-  "description": "Frozen deterministic baseline layout artifact for 100k sq ft Light Hazard office reference model",
-  "pipes_summary": [
-    {
-      "id": "MAIN_01",
-      "length_ft": 250.0,
-      "diameter_in": 4.0
-    },
-    {
-      "id": "BRANCH_01_100",
-      "length_ft": 4000.0,
-      "diameter_in": 1.25
-    }
+  "artifact_status": "UNVERIFIED_PLACEHOLDER",
+  "description": "Former static baseline artifact withdrawn: no source model, reproducible layout generator, or optimizer input was identified.",
+  "commit_provenance": null,
+  "total_pipe_footage_ft": null,
+  "pipes_summary": null,
+  "limitations": [
+    "This file is not a validated hydraulic design, network layout, optimizer input, or measured baseline.",
+    "The previously asserted commit reference and footage values are withdrawn and are not retained as measurements.",
+    "Do not use this placeholder to calculate an optimization delta or claim deterministic design output."
   ]
 }

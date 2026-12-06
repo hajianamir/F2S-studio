@@ -50,6 +50,7 @@ add_test(NAME TestSeismicBracing COMMAND test_seismic_bracing)
 add_executable(test_rule_engine tests/test_rule_engine.cpp)
 target_link_libraries(test_rule_engine PRIVATE fire_protection_core)
 add_test(NAME TestRuleEngine COMMAND test_rule_engine)
+set_tests_properties(TestRuleEngine PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 add_executable(test_pump_curve tests/test_pump_curve.cpp)
 target_link_libraries(test_pump_curve PRIVATE fire_protection_core)

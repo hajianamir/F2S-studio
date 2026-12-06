@@ -2,65 +2,78 @@ name: CI & Code Coverage Pipeline
 
 on:
   push:
-    branches: [ main, "jules-*" ]
   pull_request:
-    branches: [ main ]
+
+permissions:
+  contents: read
 
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
 
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v4
 
-      - name: Set up C++ Build Environment & Coverage Tools
+      - name: Set up C++ build environment and coverage tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y cmake g++ lcov bc
+          sudo apt-get install -y cmake g++ lcov
 
-      - name: Build C++ Core with Coverage
+      - name: Build C++ core with coverage
         run: |
-          mkdir -p core/build
-          cd core/build
-          cmake -DCMAKE_BUILD_TYPE=Debug -DENABLE_COVERAGE=ON ..
-          make -j$(nproc)
+          cmake -S core -B core/build \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DENABLE_COVERAGE=ON
+          cmake --build core/build --parallel "$(nproc)"
 
-      - name: Run C++ Unit Tests & Benchmarks
-        run: |
-          cd core/build
-          ctest --output-on-failure
+      - name: Run C++ unit tests and benchmarks
+        run: ctest --test-dir core/build --output-on-failure
 
-      - name:       - name: Verify generated P/Invoke bindings match the C header
+      - name: Run Python diagnostic report-integrity tests
+        run: python3 -m unittest discover -s scripts/tests -v
+
+      - name: Verify generated P/Invoke bindings match the C header
         run: node scripts/generate_native_methods.js --check
 
-Enforce >80% Core Line Coverage
+      - name: Enforce at least 80 percent core line coverage
         run: |
-          cd core/build
-          lcov --capture --directory . --output-file coverage.info
-          lcov --remove coverage.info "/usr/*" "*/tests/*" --output-file coverage.filtered.info
-          lcov --list coverage.filtered.info
-          COVERAGE=$(lcov --summary coverage.filtered.info | grep lines | awk '{print $2}' | tr -d '%')
-          echo "Measured Core Line Coverage: ${COVERAGE}%"
-          python3 -c "import sys; sys.exit(0 if float('${COVERAGE}') >= 80.0 else 1)"
+          lcov --capture --directory core/build --output-file core/build/coverage.info
+          lcov --remove core/build/coverage.info \
+            "/usr/*" "*/tests/*" "*/third_party/*" \
+            --output-file core/build/coverage.filtered.info
+          lcov --summary core/build/coverage.filtered.info
+          COVERAGE=$(lcov --summary core/build/coverage.filtered.info \
+            | sed -n 's/.*lines[^:]*: *\([0-9.]*\)%.*/\1/p')
+          if [ -z "$COVERAGE" ]; then
+            echo "Unable to read line coverage from lcov output" >&2
+            exit 1
+          fi
+          echo "Measured core line coverage: ${COVERAGE}%"
+          awk -v coverage="$COVERAGE" 'BEGIN { exit !(coverage >= 80.0) }'
 
-      - name: Setup .NET 8 SDK
+      - name: Set up .NET 8 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "8.0.x"
 
-      - name: Run Backend .NET Tests
+      - name: Run backend .NET tests against the freshly built native core
         run: |
-          cp core/build/libfire_protection_core.so backend/tests/BackendTests/bin/Debug/net8.0/
-          cd backend/tests/BackendTests
-          dotnet test --configuration Debug
+          export LD_LIBRARY_PATH="$GITHUB_WORKSPACE/core/build${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+          dotnet test backend/tests/BackendTests/BackendTests.csproj \
+            --configuration Debug \
+            --verbosity minimal
 
-      - name: Setup Node.js 20
+      - name: Set up Node.js for the Vite toolchain
         uses: actions/setup-node@v4
         with:
-          node-version: "20"
+          node-version: "22.12.0"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
 
-      - name: Build Web 3D Frontend
+      - name: Install, audit, and build the web frontend
+        working-directory: web
         run: |
-          cd web
           npm ci
+          npm audit --audit-level=high
           npm run build

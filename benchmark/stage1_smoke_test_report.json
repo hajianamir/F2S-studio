@@ -1,13 +1,87 @@
 {
-  "test_date": "2026-10-26",
-  "test_type": "Stage 1 Post-Deployment Automated Smoke Test Suite",
-  "target_environment": "https://firm-a.fireplatform.com",
+  "test_date": "2026-12-06",
+  "test_type": "Stage 1 smoke test (configured endpoints and executable checks only)",
+  "target_configured": false,
   "test_cases": {
-    "healthcheck_endpoint": "PASS",
-    "auth_totp_mfa": "PASS",
-    "cpp_hydraulic_solver_interop": "PASS",
-    "pdf_report_generator": "PASS"
+    "healthcheck_endpoint": {
+      "status": "NOT_CONFIGURED",
+      "reason": "Set F2S_API_BASE_URL or pass --base-url to test a deployed or local API."
+    },
+    "auth_totp_mfa": {
+      "status": "NOT_IMPLEMENTED",
+      "reason": "The API does not expose authentication or TOTP routes in this checkout."
+    },
+    "cpp_hydraulic_solver_interop": {
+      "status": "NOT_CONFIGURED",
+      "reason": ".NET SDK/runtime is unavailable; backend P/Invoke tests were not executed."
+    },
+    "pdf_report_generator": {
+      "status": "NOT_IMPLEMENTED",
+      "reason": "No PDF report generation endpoint or executable test is present."
+    },
+    "kms_seal_signing": {
+      "status": "NOT_IMPLEMENTED",
+      "reason": "No KMS or digital-seal implementation and executable test are present."
+    },
+    "bcf_annotation_persistence": {
+      "status": "NOT_IMPLEMENTED",
+      "reason": "No BCF persistence endpoint or executable storage integration test is present."
+    }
   },
-  "all_tests_passed": true,
-  "status": "PASS (Stage 1 Deployment Verified Green)"
+  "native_build": {
+    "method": "cmake",
+    "configure": {
+      "command": [
+        "/tmp/f2s-cmake/cmake/data/bin/cmake",
+        "-S",
+        "/home/user/F2S-studio/core",
+        "-B",
+        "/tmp/f2s-stage1-smoke-td2m6llg/cmake-build",
+        "-DCMAKE_BUILD_TYPE=Release"
+      ],
+      "return_code": 0,
+      "duration_sec": 0.315,
+      "output_tail": "-- The C compiler identification is GNU 12.2.0\n-- The CXX compiler identification is GNU 12.2.0\n-- Detecting C compiler ABI info\n-- Detecting C compiler ABI info - done\n-- Check for working C compiler: /usr/bin/cc - skipped\n-- Detecting C compile features\n-- Detecting C compile features - done\n-- Detecting CXX compiler ABI info\n-- Detecting CXX compiler ABI info - done\n-- Check for working CXX compiler: /usr/bin/c++ - skipped\n-- Detecting CXX compile features\n-- Detecting CXX compile features - done\n-- Configuring done (0.3s)\n-- Generating done (0.0s)\n-- Build files have been written to: /tmp/f2s-stage1-smoke-td2m6llg/cmake-build",
+      "status": "PASSED"
+    },
+    "build": {
+      "command": [
+        "/tmp/f2s-cmake/cmake/data/bin/cmake",
+        "--build",
+        "/tmp/f2s-stage1-smoke-td2m6llg/cmake-build",
+        "--parallel",
+        "2",
+        "--target",
+        "test_hydraulics",
+        "test_fire_alarm",
+        "test_benchmarks",
+        "test_clash_detection",
+        "test_seismic_bracing",
+        "test_rule_engine",
+        "test_pump_curve",
+        "test_c_api"
+      ],
+      "return_code": 0,
+      "duration_sec": 16.523,
+      "output_tail": "[100%] Linking CXX executable test_hydraulics\n[100%] Built target test_hydraulics\n[ 80%] Built target fire_protection_core\n[ 90%] Building CXX object CMakeFiles/test_fire_alarm.dir/tests/test_fire_alarm.cpp.o\n[100%] Linking CXX executable test_fire_alarm\n[100%] Built target test_fire_alarm\n[ 80%] Built target fire_protection_core\n[ 90%] Building CXX object CMakeFiles/test_benchmarks.dir/tests/test_benchmarks.cpp.o\n[100%] Linking CXX executable test_benchmarks\n[100%] Built target test_benchmarks\n[ 80%] Built target fire_protection_core\n[ 90%] Building CXX object CMakeFiles/test_clash_detection.dir/tests/test_clash_detection.cpp.o\n[100%] Linking CXX executable test_clash_detection\n[100%] Built target test_clash_detection\n[ 80%] Built target fire_protection_core\n[ 90%] Building CXX object CMakeFiles/test_seismic_bracing.dir/tests/test_seismic_bracing.cpp.o\n[100%] Linking CXX executable test_seismic_bracing\n[100%] Built target test_seismic_bracing\n[ 80%] Built target fire_protection_core\n[ 90%] Building CXX object CMakeFiles/test_rule_engine.dir/tests/test_rule_engine.cpp.o\n[100%] Linking CXX executable test_rule_engine\n[100%] Built target test_rule_engine\n[ 80%] Built target fire_protection_core\n[ 90%] Building CXX object CMakeFiles/test_pump_curve.dir/tests/test_pump_curve.cpp.o\n[100%] Linking CXX executable test_pump_curve\n[100%] Built target test_pump_curve\n[ 80%] Built target fire_protection_core\n[ 90%] Building CXX object CMakeFiles/test_c_api.dir/tests/test_c_api.cpp.o\n[100%] Linking CXX executable test_c_api\n[100%] Built target test_c_api",
+      "status": "PASSED"
+    },
+    "status": "PASSED"
+  },
+  "native_hydraulics_test": {
+    "command": [
+      "/tmp/f2s-stage1-smoke-td2m6llg/cmake-build/test_hydraulics"
+    ],
+    "return_code": 0,
+    "duration_sec": 0.002,
+    "output_tail": "[PASS] Darcy-Weisbach nodal continuity at A = 17.7088\n[PASS] Darcy-Weisbach minimum pressure at A\n[PASS] Darcy-Weisbach nodal continuity at B = 20.7846\n[PASS] Darcy-Weisbach minimum pressure at B\n[PASS] Darcy-Weisbach nodal continuity at C = 13.2816\n[PASS] Darcy-Weisbach minimum pressure at C\n[PASS] Darcy-Weisbach reported total flow equals nodal demand = 51.7749\n[PASS] Darcy-Weisbach source node appears in solver results\n[PASS] Darcy-Weisbach source pressure matches source node pressure = 18.8564\n[PASS] Darcy-Weisbach source flow supplies total demand = 51.7749\n[PASS] valid tree network passes input validation\n[PASS] tree results include all input pipes\n[PASS] tree pipe results retain input order\n[PASS] tree pipe results retain input order\n[PASS] tree solver rejects zero-diameter pipe\n[PASS] tree solver rejects looped topology instead of ignoring a pipe\n[PASS] tree solver rejects duplicate node ids\n[PASS] grid solver rejects nodes disconnected from the source\n[PASS] grid solver rejects zero-diameter pipe\n[PASS] tree solver rejects unsupported head-loss formula\n[PASS] Hazen-Williams helper rejects negative pipe length\n[PASS] sprinkler helper rejects negative K-factor\n[PASS] tree solve converges for combined sprinkler and fixed draw-off\n[PASS] fixed-demand outlet appears in tree results\n[PASS] fixed-demand outlet meets its requested pressure = 15\n[PASS] fixed and sprinkler demands are additive = 10.746\n[PASS] empty network reports success=false\n[PASS] single-sprinkler tree converges\n[PASS] single-sprinkler tree reports converged\nAll hydraulics tests passed.",
+    "status": "PASSED",
+    "test_id": "test_hydraulics"
+  },
+  "all_tests_passed": false,
+  "status": "INCOMPLETE",
+  "limitations": [
+    "NOT_IMPLEMENTED and NOT_CONFIGURED checks are not passes.",
+    "A health check does not establish security, engineering, or deployment readiness."
+  ]
 }

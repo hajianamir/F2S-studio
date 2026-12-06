@@ -98,10 +98,13 @@ public:
         const std::vector<Pipe>& pipes,
         HeadLossFormula formula = HeadLossFormula::HazenWilliams);
 
-    // Solve a looped/grid network with the Hardy Cross method.
-    // Independent loops are detected as the fundamental cycles of the network;
-    // a signed head residual sum(hf)=0 is balanced around each loop with the
-    // correction dQ = -sum(hf) / (n * sum(hf/Q)); continuity is preserved.
+    // Solve a looped/grid network with the Global Gradient Algorithm (GGA).
+    // This legacy method name is retained for source and ABI compatibility. The
+    // solver uses signed pipe flows and a nodal-head Newton linearization, enforces
+    // continuity at every non-source node, and verifies both continuity and energy
+    // residuals before reporting convergence. Sprinkler draw-offs use their design
+    // minimum pressures; the calculated source pressure is shifted to meet all of
+    // those pressure requirements.
     CalculationResult solve_grid_network_hardy_cross(
         const std::vector<Node>& nodes,
         const std::vector<Pipe>& pipes,

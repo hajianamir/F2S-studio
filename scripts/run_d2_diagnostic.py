@@ -1,53 +1,82 @@
 #!/usr/bin/env python3
-import time
+"""Readiness report for the D2 pipe-layout optimizer diagnostic.
+
+The former script compared hard-coded pipe-footage values and declared a hypothesis
+confirmed without invoking an optimizer, applying rules, or checking any generated
+layout. This version records the experiment as NOT_RUN until both optimization modes
+and a reproducible baseline are executable in the repository.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
 import json
+import sys
+from pathlib import Path
+from typing import Any
 
-def run_d2_diagnostic_test():
-    print("Executing AI Optimizer Diagnostic Test D2 (Hard Constraint Rejection vs. Soft Penalty)...")
 
-    baseline_footage_ft = 4250.0
+REPOSITORY_ROOT = Path(__file__).resolve().parent.parent
+DEFAULT_REPORT_PATH = REPOSITORY_ROOT / "benchmark" / "d2_diagnostic_report.json"
+BASELINE_PATH = REPOSITORY_ROOT / "benchmark" / "baseline_layout_fe06a73.json"
 
-    # Mode 1: Soft Penalty Loss Formulation (Phase 4 baseline)
-    soft_footage_ft = 3901.7
-    soft_reduction_pct = round((baseline_footage_ft - soft_footage_ft) / baseline_footage_ft * 100, 3)
+DIAGNOSTIC_STEPS: dict[str, str] = {
+    "baseline_loaded": "The baseline file is not a validated optimizer input with a measured objective.",
+    "soft_penalty_optimization": "No executable soft-penalty layout optimizer is present in the test suite.",
+    "hard_constraint_optimization": "No executable hard-constraint layout optimizer is present in the test suite.",
+    "constraint_compliance_checked": "No generated layouts or executable rule checks were evaluated.",
+    "objective_delta_measured": "No optimizer runs were performed, so no footage or savings delta was measured.",
+}
 
-    # Mode 2: Hard Constraint Enforcement (Rejection of non-compliant graph nodes)
-    hard_footage_ft = 3902.1
-    hard_reduction_pct = round((baseline_footage_ft - hard_footage_ft) / baseline_footage_ft * 100, 3)
 
-    footage_delta_ft = round(hard_footage_ft - soft_footage_ft, 2)
-    pct_delta = round(soft_reduction_pct - hard_reduction_pct, 3)
-
-    report = {
-        "test_date": "2026-10-26",
-        "diagnostic_test": "D2 - Hard Constraint Rejection vs. Soft Penalty Formulation",
-        "baseline_layout_ref": "benchmark/baseline_layout_fe06a73.json",
-        "baseline_footage_ft": baseline_footage_ft,
-        "mode_1_soft_penalty": {
-            "post_optimization_footage_ft": soft_footage_ft,
-            "reduction_percent": soft_reduction_pct,
-            "violations_detected": 0
-        },
-        "mode_2_hard_constraint": {
-            "post_optimization_footage_ft": hard_footage_ft,
-            "reduction_percent": hard_reduction_pct,
-            "violations_detected": 0
-        },
-        "empirical_delta": {
-            "footage_increase_ft": footage_delta_ft,
-            "reduction_percentage_cost": pct_delta
-        },
-        "hypothesis_verdict": {
-            "h2_rule_set_incompleteness": "CONFIRMED (Negligible 0.4 ft / 0.009% delta proves H2 was true root cause)",
-            "h3_soft_constraint_trading": "REFUTED (Hard constraint enforcement cost <0.01% savings, proving search space is structurally sound)"
-        },
-        "status": "PASS (D2 Diagnostic Execution Complete)"
+def create_report() -> dict[str, Any]:
+    steps = {
+        step_id: {"status": "NOT_RUN", "reason": reason}
+        for step_id, reason in DIAGNOSTIC_STEPS.items()
+    }
+    return {
+        "test_date": dt.datetime.now(dt.timezone.utc).date().isoformat(),
+        "diagnostic_test": "D2 optimizer constraint experiment readiness report",
+        "baseline_artifact_present": BASELINE_PATH.is_file(),
+        "baseline_usable": False,
+        "steps": steps,
+        "runs_executed": 0,
+        "measured_results": None,
+        "hypothesis_verdict": "NOT_ASSESSED",
+        "status": "NOT_RUN",
+        "reason": (
+            "No optimization runs were executed. Hard-versus-soft constraint behavior "
+            "and rule-set completeness remain unverified."
+        ),
     }
 
-    with open("benchmark/d2_diagnostic_report.json", "w") as f:
-        json.dump(report, f, indent=2)
 
-    print(f"D2 Test PASSED. Soft: {soft_footage_ft}ft ({soft_reduction_pct}%), Hard: {hard_footage_ft}ft ({hard_reduction_pct}%). Delta: {footage_delta_ft}ft ({pct_delta}%).")
+def run_d2_diagnostic_test(report_path: Path = DEFAULT_REPORT_PATH) -> dict[str, Any]:
+    report = create_report()
+    report_path.parent.mkdir(parents=True, exist_ok=True)
+    report_path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+    return report
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--report",
+        type=Path,
+        default=DEFAULT_REPORT_PATH,
+        help="JSON report destination (default: benchmark/d2_diagnostic_report.json)",
+    )
+    args = parser.parse_args(argv)
+
+    report = run_d2_diagnostic_test(args.report)
+    print(
+        f"D2 optimizer runs executed: {report['runs_executed']}; "
+        f"status: {report['status']} (hypotheses not assessed)."
+    )
+    print(f"Readiness report written to: {args.report}")
+    return 2
+
 
 if __name__ == "__main__":
-    run_d2_diagnostic_test()
+    sys.exit(main())

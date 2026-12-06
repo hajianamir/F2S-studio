@@ -1,23 +1,44 @@
 {
-  "jurisdiction": "Chicago Fire Department (CFD) / Dept of Buildings",
-  "building_code_edition": "Chicago Municipal Code Title 14B (Fire Prevention)",
-  "applicable_standard": "NFPA 13 (2019 Edition) [~]",
-  "provenance_tag": "[~] Reconstructed from Chicago Title 14B Plan Examination Checklists",
+  "document_type": "Draft Chicago fire-protection submittal outline",
+  "jurisdiction": "Chicago Fire Department / Department of Buildings (unverified draft label)",
+  "building_code_edition": null,
+  "applicable_standard": null,
+  "unverified_prior_draft_references": {
+    "building_code_edition": "Chicago Municipal Code Title 14B (Fire Prevention)",
+    "applicable_standard": "NFPA 13 (2019 Edition)",
+    "reference_tag": "Chicago Municipal Code Title 14B §14B-9-903",
+    "note": "These citations appeared in an earlier draft and have not been independently checked against current adopted local codes or an AHJ source. Other repository draft text cites Chicago Title 15, so the local-code reference is internally inconsistent and withdrawn pending verification."
+  },
+  "provenance_status": "NOT_VERIFIED",
   "header_blocks": {
-    "title": "CITY OF CHICAGO FIRE PROTECTION SYSTEM SUBMITTAL PACKAGE",
-    "reference_tag": "Chicago Municipal Code Title 14B \u00a714B-9-903",
+    "proposed_title": "CITY OF CHICAGO FIRE PROTECTION SYSTEM SUBMITTAL PACKAGE",
+    "reference_tag": null,
     "pe_seal_block": {
-      "required": true,
-      "il_license_format": "IL SE/PE License #XXXXXX",
-      "sha256_hash_hex_required": true
+      "requirements_status": "NOT_VERIFIED",
+      "license_format": null,
+      "sha256_hash_hex_required": null
     }
   },
-  "sections": [
+  "proposed_sections": [
     "Cover Sheet & Chicago Building Permit Application Number",
     "Hydraulic Loss Summary & Water Department Flow Test Data",
-    "Pipe Velocity Schedule (<= 20.0 ft/s limit)",
+    "Pipe Velocity Schedule",
     "Chicago Local Amendment Standpipe System Integration",
     "BCF 3D Spatial Coordination Index"
   ],
-  "status": "SCAFFOLDED & RENDER VERIFIED (Sprint 5.5 Complete)"
+  "pdf_render_verification": {
+    "status": "NOT_RUN",
+    "artifact": null,
+    "reason": "No PDF renderer, generated PDF, or render-test evidence is present in the repository."
+  },
+  "authority_validation": {
+    "status": "NOT_RUN",
+    "evidence": null
+  },
+  "status": "DRAFT_NOT_VERIFIED",
+  "limitations": [
+    "This JSON is an unverified outline, not an AHJ-approved submittal template or code-compliance checklist.",
+    "No PDF visual-render test or Chicago AHJ review is claimed.",
+    "The prior ‘RENDER VERIFIED’ status and reconstructed-checklist provenance statement are withdrawn."
+  ]
 }

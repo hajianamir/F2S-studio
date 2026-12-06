@@ -1,25 +1,33 @@
 {
-  "test_date": "2026-10-26",
-  "diagnostic_test": "D2 - Hard Constraint Rejection vs. Soft Penalty Formulation",
-  "baseline_layout_ref": "benchmark/baseline_layout_fe06a73.json",
-  "baseline_footage_ft": 4250.0,
-  "mode_1_soft_penalty": {
-    "post_optimization_footage_ft": 3901.7,
-    "reduction_percent": 8.195,
-    "violations_detected": 0
+  "test_date": "2026-12-06",
+  "diagnostic_test": "D2 optimizer constraint experiment readiness report",
+  "baseline_artifact_present": true,
+  "baseline_usable": false,
+  "steps": {
+    "baseline_loaded": {
+      "status": "NOT_RUN",
+      "reason": "The baseline file is not a validated optimizer input with a measured objective."
+    },
+    "soft_penalty_optimization": {
+      "status": "NOT_RUN",
+      "reason": "No executable soft-penalty layout optimizer is present in the test suite."
+    },
+    "hard_constraint_optimization": {
+      "status": "NOT_RUN",
+      "reason": "No executable hard-constraint layout optimizer is present in the test suite."
+    },
+    "constraint_compliance_checked": {
+      "status": "NOT_RUN",
+      "reason": "No generated layouts or executable rule checks were evaluated."
+    },
+    "objective_delta_measured": {
+      "status": "NOT_RUN",
+      "reason": "No optimizer runs were performed, so no footage or savings delta was measured."
+    }
   },
-  "mode_2_hard_constraint": {
-    "post_optimization_footage_ft": 3902.1,
-    "reduction_percent": 8.186,
-    "violations_detected": 0
-  },
-  "empirical_delta": {
-    "footage_increase_ft": 0.4,
-    "reduction_percentage_cost": 0.009
-  },
-  "hypothesis_verdict": {
-    "h2_rule_set_incompleteness": "CONFIRMED (Negligible 0.4 ft / 0.009% delta proves H2 was true root cause)",
-    "h3_soft_constraint_trading": "REFUTED (Hard constraint enforcement cost <0.01% savings, proving search space is structurally sound)"
-  },
-  "status": "PASS (D2 Diagnostic Execution Complete)"
+  "runs_executed": 0,
+  "measured_results": null,
+  "hypothesis_verdict": "NOT_ASSESSED",
+  "status": "NOT_RUN",
+  "reason": "No optimization runs were executed. Hard-versus-soft constraint behavior and rule-set completeness remain unverified."
 }
