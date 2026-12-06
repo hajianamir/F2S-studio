@@ -13,24 +13,34 @@ This software includes third-party open-source libraries and components. Below i
 
 ---
 
-## 2. Three.js
+## 2. nlohmann/json
+- **License**: MIT License
+- **Usage**: Vendored as a single header at `core/third_party/nlohmann/json.hpp`
+  (v3.11.3, SHA-256 9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6).
+  It is the JSON parser for the C ABI pipeline (`core/src/c_api.cpp`) and the rule
+  engine (`core/src/rule_engine.cpp`), replacing the previous hand-rolled parser.
+- **Compliance**: The full MIT text is retained at `core/third_party/nlohmann/LICENSE.MIT`.
+
+---
+
+## 3. Three.js
 - **License**: MIT License
 - **Usage**: Used in `web/src/App.tsx` for 3D WebGL rendering of pipe networks, sprinkler heads, and pressure heatmap visual overlays.
 
 ---
 
-## 3. Vazirmatn Font
+## 4. Vazirmatn Font
 - **License**: SIL Open Font License 1.1 (OFL-1.1)
 - **Usage**: Used in `web/index.html` and `web/src/App.tsx` for Persian typography and RTL UI layout rendering.
 
 ---
 
-## 4. xUnit & Microsoft.NET.Test.Sdk
+## 5. xUnit & Microsoft.NET.Test.Sdk
 - **License**: Apache License 2.0 / MIT License
 - **Usage**: Used in `backend/tests/BackendTests` for automated unit and integration testing.
 
 ---
 
-## 5. React & Vite
+## 6. React & Vite
 - **License**: MIT License
 - **Usage**: Used in `web/` for frontend single-page application framework and build bundling.

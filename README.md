@@ -28,15 +28,41 @@ An integrated, cloud-native, open-architecture platform for fire suppression (sp
   - BCF-style 3D element annotation pinning.
   - Full English/Persian bilingual support with RTL mirroring and Vazirmatn typography.
 
+### Prerequisites
+
+| Tool | Version | Notes |
+|---|---|---|
+| CMake | 3.20 or newer | Any C++20 compiler: MSVC 2022+, GCC 11+, or Clang 14+ |
+| .NET SDK | **8.0 or newer** | Any .NET SDK 8, 9, 10, ... works. The SDK is chosen by
+| | | `backend/global.json` (`rollForward: latestMajor`), so the newest
+| | | installed SDK is used automatically - no fixed pin to 8. |
+| Node.js | 20 LTS or newer | For the React/Vite frontend |
+
 ### Quick Start
-Build C++ Core and Run Tests:
-  cd core && mkdir build && cd build && cmake .. && make && ctest
 
-Run Backend (.NET 8):
-  cd backend/src/Api && dotnet run
+On Windows, simply run:
+```
+start.bat
+```
+It detects/installs the prerequisites, builds the C++ core and .NET backend,
+runs the tests, installs the web dependencies, and launches the platform.
 
-Run Frontend (React/Vite):
-  cd web && npm install && npm run build
+Manual build:
+```
+# C++ core + tests
+cd core && mkdir build && cd build && cmake .. && ctest
+
+# Backend (any .NET SDK >= 8; the newest installed one is used)
+cd backend/src/Api && dotnet run
+
+# Frontend
+cd web && npm install && npm run build
+```
+
+To intentionally target a newer runtime than net8.0:
+```
+dotnet build backend/src/FirePlatform.slnx -p:TargetFramework=net10.0
+```
 
 ---
 

@@ -30,7 +30,10 @@ jobs:
           cd core/build
           ctest --output-on-failure
 
-      - name: Enforce >80% Core Line Coverage
+      - name:       - name: Verify generated P/Invoke bindings match the C header
+        run: node scripts/generate_native_methods.js --check
+
+Enforce >80% Core Line Coverage
         run: |
           cd core/build
           lcov --capture --directory . --output-file coverage.info

@@ -11,8 +11,8 @@
   "dependencies": {
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
-    "three": "^0.160.0",
-    "@types/three": "^0.160.0",
+    "three": "^0.187.0",
+    "@types/three": "^0.187.0",
     "lucide-react": "^0.300.0"
   },
   "devDependencies": {

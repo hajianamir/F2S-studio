@@ -29,3 +29,10 @@ __pycache__/
 build/
 web/node_modules/
 web/dist/
+
+# Local build/tool caches
+.pnpm-store/
+.npmcache/
+core/build-verify/
+_npmlog.txt
+_weblog.txt

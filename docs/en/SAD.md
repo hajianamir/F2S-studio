@@ -8,37 +8,50 @@
 The Fire Protection Design & Simulation Platform is an integrated, cloud-native engineering platform for fire suppression (sprinkler/standpipe/water mist) and fire alarm design, hydraulic calculations, rule compliance verification, and BIM/IFC integration.
 
 ## 2. As-Built Architecture & Technology Stack
-- **Computational Core (`core/`)**: C++20 dynamic shared library (`libfire_protection_core.so`). Implements Hazen-Williams, Darcy-Weisbach, Hardy Cross loop solver, and NFPA 72 NAC voltage drop & battery calculations with C ABI export.
+- **Computational Core (`core/`)**: C++20 dynamic shared library (`libfire_protection_core.so`). Implements Hazen-Williams, Darcy-Weisbach, a tree network solver and a Global Gradient (Todini) grid solver, plus NFPA 72 NAC voltage drop & battery calculations with a C ABI export.
 - **Backend Service (`backend/`)**: .NET 8 ASP.NET Core REST API wrapping C++ core via P/Invoke (`NativeMethods.cs`). Includes OpenAPI 3.1 specs, async job queue polling, and xBIM-based IFC4 BIM import/export.
 - **Rule Engine (`core/rules/`)**: Declarative versioned JSON rulesets (`NFPA13-2022.json`, `NFPA72-2022.json`) decoupling standard logic from binary releases.
 - **3D Web UI (`web/`)**: React 18 + Three.js + TypeScript SPA with WebGL rendering of pipe geometry, pressure heatmaps, BCF 3D annotation pinning, and English/Persian RTL toggle.
 
 ## 3. Technical Risk Probes Analysis & Safeguards
 
-### 3.1 Hardy Cross Convergence & Edge Cases
-- **Near-Zero Flow & Division by Zero**: Initialized with non-zero directional seed flow ($Q_0 = 10.0$ GPM) to eliminate $1.85 \cdot h_f / Q$ zero-division.
-- **Damped Loop Adjustment**: Damping parameter ($α = 0.10$) applied to delta-Q corrections prevents numerical oscillation in tightly coupled grid loops.
-- **Divergence Protection**: Max iteration cap (200) sets `success = false` and returns explicit warning messages if tolerance ($ΔQ < 0.01$ GPM) is not met within iteration limit.
+### 3.1 Looped/Grid Network Solution (Global Gradient Algorithm)
+- **Method**: the grid solver uses the **Global Gradient Algorithm (Todini/EPANET)**, a Newton
+  iteration on nodal pressures. It enforces nodal mass balance directly, which a naive
+  per-pipe loop iteration cannot do.
+- **Pipe linearization**: $h_f = R\,|Q|^{n-1} Q$ with $n = 1.85$ (Hazen-Williams); each
+  iteration linearizes to $Q = t\,(p_i - p_j) + c$ with $t = 1/(n R |Q_0|^{n-1})$ and
+  $c = Q_0 - t\,h_f(Q_0)$.
+- **Continuity residual**: $F_k = (\Sigma Q_{in} - \Sigma Q_{out}) - D_k = 0$ is solved for the
+  pressure correction each iteration; the dense system uses Gaussian elimination with
+  partial pivoting.
+- **Convergence**: to $|\Delta p| < 10^{-9}$ and $|\Delta Q| < 10^{-9}$; on non-convergence
+  the solver returns `success = false` with an explicit error message.
+- **Pressure anchoring**: the solve runs with the source at gauge 0, then the whole solution
+  is shifted so the **critical (lowest-pressure) demand node** sits exactly at its own
+  required minimum. Every sprinkler is therefore at or above its minimum pressure.
+- **Tree networks** use a separate solver: post-order subtree discharge accumulation for
+  mass balance, then pressure propagation from the source outward.
 
 ### 3.2 Native AOT & P/Invoke Marshalling
-- `NativeMethods.cs` utilizes direct `[DllImport("libfire_protection_core")]` with explicit `CallingConvention.Cdecl` and manual `Marshal.PtrToStringAnsi` string memory management via `fp_free_string` to avoid reflection dependency during Native AOT trim pass.
+- `NativeMethods.cs` uses a platform-conditional library name (`fire_protection_core` on Windows, `libfire_protection_core` on Linux/macOS) with explicit `CallingConvention.Cdecl` and manual `Marshal.PtrToStringAnsi` string memory management via `fp_free_string` to avoid reflection dependency during the Native AOT trim pass.
 
 ### 3.3 Three.js Rendering at Scale
 - Geometry instantiation and material sharing across pipe cylinders and sprinkler cones reduce draw calls. Level of Detail (LOD) and frustum culling strategies are defined for Phase 2 scaling beyond 100k elements.
 
 ### 3.4 NFPA 72 Battery Calculation Parameters
-- Implements NFPA 72 §10.6.7 formulas: $Ah_{total} = (I_{standby} \cdot t_{standby} + I_{alarm} \cdot t_{alarm}) \cdot 1.20$, incorporating standard 20% safety margin ($1.20$ multiplier).
+- Implements NFPA 72 §10.6.7: $Ah_{total} = (I_{standby} \cdot t_{standby} + I_{alarm} \cdot t_{alarm})$, then applies a code-floor margin $\max(margin, 1.20)$ (NFPA 72 §10.6.10) and an IEEE-485 cold-temperature capacity derating factor $k_T = 1 + 0.010\,(25 - T)$ for $T < 25°C$. The recommended nameplate capacity is $Ah_{total} \cdot \max(margin, 1.20) \cdot k_T$.
 
 ## 4. Test Suite Coverage Metrics
-- **C++ Computational Core**: 100% CTest pass rate across unit tests and benchmark golden tests.
-- **Backend API**: 100% xUnit test pass rate on interop bindings and domain models.
+- **C++ Computational Core**: 6 test suites (`test_hydraulics`, `test_fire_alarm`, `test_seismic_bracing`, `test_clash_detection`, `test_rule_engine`, `test_benchmarks`) with exact-value assertions; all pass.
+- **Backend API (.NET)**: interop and JSON-pipeline tests defined in `InteropTests.cs`; running them requires a .NET SDK >= 8 (`dotnet test`).
 - **Frontend SPA**: Clean TypeScript compilation (`tsc`) and Vite production bundle build.
 
 
 ## 5. Phase 3 Engineering Addenda
 
 ### 5.1 R-6 Battery Temperature Derating Source & Model
-- **Derating Constant ($0.008 / \circ\text{C}$)**: Derived from standard Valve-Regulated Lead-Acid (VRLA) battery capacity vs temperature performance curves (IEEE Std 485-2020 / IEEE Recommended Practice for Sizing Lead-Acid Batteries for Stationary Applications). Capacity drops ~0.8% per °C below 25°C. The engine enforces $K_{\text{temp}} = 1.0 + 0.008 \cdot (25 - T_{\text{ambient}})$ between $0^\circ\text{C}$ and $25^\circ\text{C}$, triggering a prominent UI warning for sub-zero installations ($<0^\circ\text{C}$).
+- **Derating Constant ($0.010 / \circ\text{C}$)**: Derived from VRLA lead-acid capacity-vs-temperature curves (IEEE Std 485). Capacity drops ~1.0% per °C below 25°C. The engine enforces $K_{\text{temp}} = 1.0 + 0.010 \cdot (25 - T_{\text{ambient}})$, capped at 1.0 above 25°C so hot-ambient credit can never undersize a battery.
 
 ### 5.2 R-11b NFPA 13 Chapter 18 Expanded Scope Matrix
 - **Implemented Functions**:
@@ -135,7 +148,7 @@ The Fire Protection Design & Simulation Platform is an integrated, cloud-native 
   - Chapter 16: Water supply duration (`NFPA13-2022-16.1.2`), hose stream allowance (`NFPA13-2022-16.1.3`), design density curves (`NFPA13-2022-16.2.1/2/3`).
   - Chapter 27: Pipe sizing for branch lines (`NFPA13-2022-27.2.4`) and risers/mains (`NFPA13-2022-27.2.5`).
 - **PE-Reviewed Chapters (Manual Review Required)**: Chapter 9 (obstruction positioning relative to joists/ducts), Chapter 13 (valve placement accessibility), Chapter 17 (special hazard storage obstructions), Chapter 18 (sway brace layout placement).
-- **Hydraulic Pipe Sizing (Chapter 28)**: Digitalized in C++ `HydraulicEngine` using Hazen-Williams and Hardy Cross loop solver.
+- **Hydraulic Pipe Sizing (Chapter 28)**: Digitalized in C++ `HydraulicEngine` using Hazen-Williams with a tree solver and a Global Gradient (Todini) loop solver.
 
 ### 5.18 R-19 Non-AI Layout Engine Determinism & Frozen Baseline Artifact
 - **Determinism Confirmation**: The platform's non-AI default rule-engine layout is 100% deterministic (same input topology produces bit-identical pipe coordinates and footage every time, no RNG or time-dependent state).

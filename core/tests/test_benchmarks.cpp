@@ -2,6 +2,7 @@
 #include "fire_protection/fire_alarm.hpp"
 #include <iostream>
 #include <cassert>
+#include <algorithm>
 #include <cmath>
 
 using namespace fire_protection;
@@ -21,8 +22,14 @@ void test_bench01_tree() {
     };
 
     auto res = engine.solve_tree_network(nodes, pipes);
-    assert(res.success);
+    assert(res.success && res.converged);
     assert(res.total_system_flow_gpm > 0.0);
+    // Continuity: the source pipe carries the sum of all sprinkler flows.
+    double sum_q = 0.0;
+    for (const auto& n : res.node_results) if (n.node_id != "SRC") sum_q += n.total_demand_gpm;
+    double src_flow = 0.0;
+    for (const auto& p : res.pipe_results) if (p.pipe_id == "P_SRC") src_flow = p.flow_rate_gpm;
+    assert(std::abs(src_flow - sum_q) < 0.05);  // mass balance
     std::cout << "[BENCHMARK PASS] Bench 01 NFPA 13 Tree System (Total Flow: " << res.total_system_flow_gpm << " GPM)\n";
 }
 
@@ -44,8 +51,12 @@ void test_bench02_grid() {
     };
 
     auto res = engine.solve_grid_network_hardy_cross(nodes, pipes);
-    assert(res.success);
+    assert(res.success && res.converged);
     assert(res.pipe_results.size() == 5);
+    // No flow collapse: at least one pipe carries meaningful flow.
+    double max_flow = 0.0;
+    for (const auto& p : res.pipe_results) max_flow = std::max(max_flow, std::abs(p.flow_rate_gpm));
+    assert(max_flow > 1.0);
     std::cout << "[BENCHMARK PASS] Bench 02 2x2 Looped Grid System (Hardy Cross iterations: " << res.iterations_count << ")\n";
 }
 
@@ -62,7 +73,10 @@ void test_bench04_nac() {
 
     auto res = fire_alarm::FireAlarmEngine::calculate_nac_voltage_drop(circuit);
     assert(std::abs(res.total_current_amperes - 1.20) < 0.001);
-    assert(res.end_of_line_voltage_volts > 20.0);
+    // Exact regression: drop 1.0131 V, EOL 22.987 V.
+    assert(std::abs(res.total_voltage_drop_volts - 1.0131) < 0.001);
+    assert(std::abs(res.end_of_line_voltage_volts - 22.987) < 0.001);
+    assert(res.is_compliant);
     std::cout << "[BENCHMARK PASS] Bench 04 NAC Circuit (Total Current: " << res.total_current_amperes << " A, EOL V: " << res.end_of_line_voltage_volts << " V)\n";
 }
 

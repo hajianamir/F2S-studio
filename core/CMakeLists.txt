@@ -6,6 +6,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 
 include_directories(include)
+include_directories(third_party)
 
 add_compile_definitions(FIRE_PROTECTION_EXPORTS)
 
@@ -15,6 +16,8 @@ add_library(fire_protection_core SHARED
     src/c_api.cpp
     src/clash_detection.cpp
     src/seismic_bracing.cpp
+    src/rule_engine.cpp
+    src/pump_curve.cpp
 )
 
 enable_testing()
@@ -43,6 +46,18 @@ add_test(NAME TestClashDetection COMMAND test_clash_detection)
 add_executable(test_seismic_bracing tests/test_seismic_bracing.cpp)
 target_link_libraries(test_seismic_bracing PRIVATE fire_protection_core)
 add_test(NAME TestSeismicBracing COMMAND test_seismic_bracing)
+
+add_executable(test_rule_engine tests/test_rule_engine.cpp)
+target_link_libraries(test_rule_engine PRIVATE fire_protection_core)
+add_test(NAME TestRuleEngine COMMAND test_rule_engine)
+
+add_executable(test_pump_curve tests/test_pump_curve.cpp)
+target_link_libraries(test_pump_curve PRIVATE fire_protection_core)
+add_test(NAME TestPumpCurve COMMAND test_pump_curve)
+
+add_executable(test_c_api tests/test_c_api.cpp)
+target_link_libraries(test_c_api PRIVATE fire_protection_core)
+add_test(NAME TestCApi COMMAND test_c_api)
 
 add_executable(bench_clash_scale tests/bench_clash_scale.cpp)
 target_link_libraries(bench_clash_scale PRIVATE fire_protection_core)

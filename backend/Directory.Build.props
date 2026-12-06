@@ -1,0 +1,29 @@
+<Project>
+
+  <!--
+    Central build settings shared by every project under backend/.
+
+    Toolchain compatibility
+    =======================
+    This solution builds with ANY .NET SDK >= 8 (8.x, 9.x, 10.x and later). The SDK is
+    selected by backend/global.json, which sets an 8.0.100 floor with
+    rollForward=latestMajor so the newest installed SDK is used automatically.
+
+    TargetFramework stays at net8.0 because that is the widest runtime target: a
+    net8.0 assembly runs on the .NET 8, 9, 10 and later runtimes. To deliberately
+    build for a newer target instead, pass it on the command line, for example
+    "dotnet build -p:TargetFramework=net10.0" (MSBuild global properties override
+    the per-project value).
+  -->
+  <PropertyGroup>
+    <!-- Allow the built app to RUN on a runtime newer than the one it targeted. -->
+    <RollForward>LatestMajor</RollForward>
+
+    <!-- Compile with the newest C# the installed SDK supports; never downgrade. -->
+    <LangVersion>latest</LangVersion>
+
+    <!-- Surface SDK-out-of-support warnings without failing the build. -->
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+  </PropertyGroup>
+
+</Project>

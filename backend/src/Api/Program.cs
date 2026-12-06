@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.IO;
+using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using CoreInterop;
@@ -26,6 +26,9 @@ var calculationJobs = new ConcurrentDictionary<string, CalculationJobResult>();
 app.MapGet("/api/health", () => Results.Ok(new HealthResponse { Status = "Healthy", Timestamp = DateTime.UtcNow }));
 
 // Multi-Standard Compliance Rule Verification Endpoint (NFPA 13, EN 12845, BS 9251)
+// NOTE: these rule checks are a lightweight subset. The authoritative rule sets live
+// in core/rules/*.json and are evaluated by the native RuleEngine; wire that JSON
+// interop in for full multi-standard coverage.
 app.MapGet("/api/rules/evaluate", (string standard, double coverageAreaSqFt, double pipeVelocityFps, double minPressurePsi) =>
 {
     var evaluatedRules = new List<RuleEvaluationResult>();
@@ -55,14 +58,49 @@ app.MapGet("/api/rules/evaluate", (string standard, double coverageAreaSqFt, dou
     });
 });
 
-// Hydraulic calculation endpoint via C++ P/Invoke
+// Hydraulic calculation endpoint via C++ P/Invoke.
+// Serialises the real project network (Nodes + Pipes) into the C API's JSON
+// contract so the native engine computes on the actual project, not a stub.
 app.MapPost("/api/hydraulics/calculate", (FireProtectionProject proj) =>
 {
     string jobId = Guid.NewGuid().ToString();
-    string resultJson = NativeMethods.MarshalAndFree(NativeMethods.fp_solve_hydraulic_network_json("{}"));
+
+    var nodes = proj.Nodes.Select(n => new HydraulicNodeJson
+    {
+        Id = n.Id,
+        ElevationFt = n.ElevationFeet,
+        KFactor = n.KFactor,
+        MinPressurePsi = n.MinimumPressurePsi,
+        FixedDemandGpm = n.FixedDemandGpm,
+        IsSource = n.IsSource
+    }).ToList();
+
+    var pipes = proj.Pipes.Select(p => new HydraulicPipeJson
+    {
+        Id = p.Id,
+        Start = p.StartNodeId,
+        End = p.EndNodeId,
+        DiameterInch = p.InternalDiameterInch,
+        LengthFt = p.LengthFeet,
+        CFactor = p.CFactor,
+        FittingLengthFt = p.FittingEquivalentLengthFeet
+    }).ToList();
+
+    var request = new HydraulicNetworkRequestJson
+    {
+        Solver = "tree",
+        Formula = "hazen_williams",
+        Nodes = nodes,
+        Pipes = pipes
+    };
+
+    string inputJson = JsonSerializer.Serialize(request,
+        AppJsonSerializerContext.Default.HydraulicNetworkRequestJson);
+    string resultJson = NativeMethods.SolveHydraulicNetworkJsonSafe(inputJson);
+
     var jobRes = new CalculationJobResult { JobId = jobId, Status = "Completed", Result = resultJson };
     calculationJobs[jobId] = jobRes;
-    return Results.Ok(new JobDispatchResponse { JobId = jobId, Status = "Queued", PollingUrl = $"/api/jobs/{jobId}" });
+    return Results.Ok(new JobDispatchResponse { JobId = jobId, Status = "Completed", PollingUrl = $"/api/jobs/{jobId}" });
 });
 
 // Job polling endpoint
@@ -78,51 +116,48 @@ app.MapGet("/api/jobs/{jobId}", (string jobId) =>
 // Unit conversion endpoint
 app.MapGet("/api/units/gpm-to-lpm", (double gpm) =>
 {
-    double lpmVal = NativeMethods.fp_gpm_to_lpm(gpm);
+    double lpmVal = NativeMethods.GpmToLpm(gpm);
     return Results.Ok(new UnitConversionResponse { Gpm = gpm, Lpm = lpmVal });
 });
 
-
-// MEP Spatial Clash Detection Endpoint (Sprint 4 - 2A)
+// MEP Spatial Clash Detection Endpoint.
+// The native ClashEngine computes real BVH-accelerated interference volumes, but a
+// JSON interop binding for it is not yet exposed. Rather than return a fabricated
+// hard-coded clash, this endpoint reports an explicit not-implemented status.
 app.MapPost("/api/clash/detect", (ClashDetectionRequest req) =>
 {
-    var clashes = new List<ClashResponseItem>();
-    // Hard clash simulation against HVAC duct
-    clashes.Add(new ClashResponseItem
+    return Results.Json(new
     {
-        FireElementId = "P101_Riser",
-        MepElementId = "D201_MainDuct",
-        MepDiscipline = "HVAC",
-        IsHardClash = true,
-        ClearanceFt = 0.0
-    });
-    return Results.Ok(new ClashDetectionResponse
-    {
-        TotalClashesDetected = clashes.Count,
-        HardClashCount = 1,
-        SoftClashCount = 0,
-        Clashes = clashes
-    });
+        status = "NotImplemented",
+        message = "Clash detection requires the fire/MEP element lists. The native " +
+                  "ClashEngine computes real BVH interference volumes; a JSON interop " +
+                  "binding for it is pending. No fabricated results are returned."
+    }, statusCode: 501);
 });
 
-
-// NFPA 13 Chapter 18 Seismic Sway Bracing Endpoint (Sprint 5 - 2B)
+// NFPA 13 Chapter 18 Seismic Sway Bracing Endpoint.
+// C_p = 0.5 * S_ds * I_p (no fabricated cap) - must match seismic_bracing.cpp.
 app.MapPost("/api/seismic/calculate", (SeismicBraceRequest req) =>
 {
-    // C_p = min(0.4 * S_ds * I_p, 0.50)
-    double cp = Math.Min(0.4 * req.ShortPeriodSpectralAccelerationSds * req.ComponentImportanceFactorIp, 0.50);
+    double cp = 0.5 * req.ShortPeriodSpectralAccelerationSds * req.ComponentImportanceFactorIp;
     double fpw = cp * req.TotalPipeWeightLbs;
     double rad = req.BraceAngleDegrees * (Math.PI / 180.0);
-    double sinAngle = Math.Sin(rad) > 0 ? Math.Sin(rad) : 0.7071;
-    double loadLbs = fpw / sinAngle;
+    double sinAngle = Math.Sin(rad);
+    bool angleValid = sinAngle > 1e-6;
+    double loadLbs = angleValid ? fpw / sinAngle : 0.0;
+    bool inputValid = req.ShortPeriodSpectralAccelerationSds > 0 &&
+                      req.ComponentImportanceFactorIp > 0 &&
+                      req.TotalPipeWeightLbs > 0 && angleValid;
 
     return Results.Ok(new SeismicBraceResponse
     {
         SeismicCoefficientCp = cp,
         HorizontalForceFpwLbs = fpw,
         RequiredBraceLoadLbs = loadLbs,
-        IsCompliant = true,
-        RecommendedBraceType = loadLbs <= 1500.0 ? "Light-Duty Rigid Angle Brace" : "Heavy-Duty Steel Pipe Sway Brace"
+        InputValid = inputValid,
+        // No fabricated brace catalogue: sway-brace ratings come from the
+        // manufacturer's UL/FM listing and must be selected against that listing.
+        RecommendedBraceType = "Select per manufacturer UL/FM listed sway brace load rating"
     });
 });
 
@@ -167,29 +202,40 @@ public class MultiStandardEvaluationResponse
     public List<RuleEvaluationResult> EvaluatedRules { get; set; } = new();
 }
 
-
 public class ClashDetectionRequest
 {
     public double ClearanceToleranceFt { get; set; } = 0.1;
 }
 
-public class ClashResponseItem
+// JSON contracts for the native hydraulic C API interop.
+public class HydraulicNodeJson
 {
-    public string FireElementId { get; set; } = string.Empty;
-    public string MepElementId { get; set; } = string.Empty;
-    public string MepDiscipline { get; set; } = string.Empty;
-    public bool IsHardClash { get; set; }
-    public double ClearanceFt { get; set; }
+    [JsonPropertyName("id")] public string Id { get; set; } = string.Empty;
+    [JsonPropertyName("elevation_ft")] public double ElevationFt { get; set; }
+    [JsonPropertyName("k_factor")] public double KFactor { get; set; }
+    [JsonPropertyName("min_pressure_psi")] public double MinPressurePsi { get; set; }
+    [JsonPropertyName("fixed_demand_gpm")] public double FixedDemandGpm { get; set; }
+    [JsonPropertyName("is_source")] public bool IsSource { get; set; }
 }
 
-public class ClashDetectionResponse
+public class HydraulicPipeJson
 {
-    public int TotalClashesDetected { get; set; }
-    public int HardClashCount { get; set; }
-    public int SoftClashCount { get; set; }
-    public List<ClashResponseItem> Clashes { get; set; } = new();
+    [JsonPropertyName("id")] public string Id { get; set; } = string.Empty;
+    [JsonPropertyName("start")] public string Start { get; set; } = string.Empty;
+    [JsonPropertyName("end")] public string End { get; set; } = string.Empty;
+    [JsonPropertyName("diameter_inch")] public double DiameterInch { get; set; }
+    [JsonPropertyName("length_ft")] public double LengthFt { get; set; }
+    [JsonPropertyName("c_factor")] public double CFactor { get; set; } = 120.0;
+    [JsonPropertyName("fitting_length_ft")] public double FittingLengthFt { get; set; }
 }
 
+public class HydraulicNetworkRequestJson
+{
+    [JsonPropertyName("solver")] public string Solver { get; set; } = "tree";
+    [JsonPropertyName("formula")] public string Formula { get; set; } = "hazen_williams";
+    [JsonPropertyName("nodes")] public List<HydraulicNodeJson> Nodes { get; set; } = new();
+    [JsonPropertyName("pipes")] public List<HydraulicPipeJson> Pipes { get; set; } = new();
+}
 
 public class SeismicBraceRequest
 {
@@ -204,7 +250,7 @@ public class SeismicBraceResponse
     public double SeismicCoefficientCp { get; set; }
     public double HorizontalForceFpwLbs { get; set; }
     public double RequiredBraceLoadLbs { get; set; }
-    public bool IsCompliant { get; set; }
+    public bool InputValid { get; set; }
     public string RecommendedBraceType { get; set; } = string.Empty;
 }
 
@@ -212,9 +258,7 @@ public class SeismicBraceResponse
 [JsonSerializable(typeof(SeismicBraceRequest))]
 [JsonSerializable(typeof(SeismicBraceResponse))]
 [JsonSerializable(typeof(ClashDetectionRequest))]
-[JsonSerializable(typeof(ClashDetectionResponse))]
-[JsonSerializable(typeof(ClashResponseItem))]
-[JsonSerializable(typeof(List<ClashResponseItem>))]
+[JsonSerializable(typeof(HydraulicNetworkRequestJson))]
 [JsonSerializable(typeof(UnitConversionResponse))]
 [JsonSerializable(typeof(JobDispatchResponse))]
 [JsonSerializable(typeof(CalculationJobResult))]

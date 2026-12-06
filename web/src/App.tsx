@@ -17,6 +17,77 @@ const mockPipes: Pipe3D[] = [
   { id: "P-34", startNodeId: "SPK-3", endNodeId: "SPK-4", diameterInches: 1.25, flowGpm: 30.0, frictionLossPsi: 1.2 }
 ];
 
+/**
+ * Build flag for the WebGPU backend.
+ *
+ * Kept `false` by default: WebGL is the safe, guaranteed path. Flipping this to
+ * `true` only *enables the check* - the runtime capability probe below still
+ * has to pass, so an unsupported browser keeps the WebGL renderer.
+ */
+const ENABLE_WEBGPU = false;
+
+/**
+ * Structural subset shared by THREE.WebGLRenderer and THREE.WebGPURenderer.
+ * Keeping the WebGPU branch typed against this avoids leaking three/webgpu
+ * types (or the three/webgpu bundle itself) into the default code path.
+ */
+type RendererLike = {
+  domElement: HTMLCanvasElement;
+  setSize(width: number, height: number, updateStyle?: boolean): void;
+  render(scene: THREE.Scene, camera: THREE.Camera): void;
+  dispose(): void | Promise<void>;
+};
+
+/** WebGPU capability guard. Never throws; returns false when in any doubt. */
+function hasWebGPUSupport(): boolean {
+  if (!ENABLE_WEBGPU) return false;
+  if (typeof navigator === "undefined" || navigator === null) return false;
+  const gpu = (navigator as unknown as { gpu?: unknown }).gpu;
+  return gpu !== null && gpu !== undefined;
+}
+
+/**
+ * Renderer factory.
+ *
+ * The WebGL path is the default and the fallback. WebGPU is only attempted when
+ * both the build flag and the runtime probe agree, and the dynamic import plus
+ * `init()` are wrapped in try/catch: a blocked chunk, a driver failure, or a
+ * missing adapter degrades to WebGLRenderer instead of breaking the viewport.
+ */
+async function createRenderer(
+  width: number,
+  height: number
+): Promise<{ renderer: RendererLike; flavour: "webgl" | "webgpu" }> {
+  if (hasWebGPUSupport()) {
+    try {
+      const webgpu = (await import("three/webgpu")) as unknown as {
+        WebGPURenderer: new (parameters?: Record<string, unknown>) => RendererLike & {
+          init(): Promise<unknown>;
+        };
+      };
+      const renderer = new webgpu.WebGPURenderer({ antialias: true });
+      // WebGPURenderer compiles pipelines lazily; `init()` must resolve before
+      // the first `render()` call or three throws "render() called before init()".
+      await renderer.init();
+      renderer.setSize(width, height);
+      return { renderer, flavour: "webgpu" };
+    } catch (error) {
+      console.warn("WebGPU unavailable, falling back to WebGLRenderer.", error);
+    }
+  }
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setSize(width, height);
+  return { renderer, flavour: "webgl" };
+}
+
+/** Quaternion rotating +Y (the cylinder axis) onto the segment direction. */
+const unitYAxisQuaternion = (direction: THREE.Vector3): THREE.Quaternion =>
+  new THREE.Quaternion().setFromUnitVectors(
+    new THREE.Vector3(0, 1, 0),
+    direction.clone().normalize()
+  );
+
 export const App: React.FC = () => {
   const [lang, setLang] = useState<Language>("fa");
   const [annotations, setAnnotations] = useState<BcfAnnotation[]>([
@@ -36,10 +107,11 @@ export const App: React.FC = () => {
   const mountRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!mountRef.current) return;
+    const mount = mountRef.current;
+    if (!mount) return;
 
-    const width = mountRef.current.clientWidth;
-    const height = mountRef.current.clientHeight;
+    const width = mount.clientWidth;
+    const height = mount.clientHeight;
 
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0x0f172a);
@@ -47,78 +119,128 @@ export const App: React.FC = () => {
     const camera = new THREE.PerspectiveCamera(60, width / height, 0.1, 1000);
     camera.position.set(0, 8, 25);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true });
-    renderer.setSize(width, height);
-    mountRef.current.appendChild(renderer.domElement);
+    let disposed = false;
+    let renderer: RendererLike | null = null;
+    let animationFrameId: number | null = null;
 
-    const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
-    scene.add(ambientLight);
-
-    const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
-    dirLight.position.set(10, 20, 15);
-    scene.add(dirLight);
-
-    // Grid floor
-    const grid = new THREE.GridHelper(40, 20, 0x334155, 0x1e293b);
-    grid.position.y = -2;
-    scene.add(grid);
-
-    // Draw Nodes (Sprinklers / Sources)
-    mockNodes.forEach((node) => {
-      const isSprinkler = node.kFactor !== undefined;
-      const geometry = isSprinkler
-        ? new THREE.ConeGeometry(0.6, 1.2, 16)
-        : new THREE.SphereGeometry(1.0, 16, 16);
-
-      // Color coding based on pressure heatmap
-      let color = 0x22c55e; // Green
-      if (node.pressurePsi < 30) color = 0xef4444; // Red (low pressure)
-      else if (node.pressurePsi < 40) color = 0xeab308; // Yellow
-
-      const material = new THREE.MeshStandardMaterial({ color, roughness: 0.3 });
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.set(node.x, node.y, node.z);
-      if (isSprinkler) mesh.rotation.x = Math.PI; // Cone pointing down
-      scene.add(mesh);
-    });
-
-    // Draw Pipes
-    mockPipes.forEach((pipe) => {
-      const n1 = mockNodes.find((n) => n.id === pipe.startNodeId);
-      const n2 = mockNodes.find((n) => n.id === pipe.endNodeId);
-      if (!n1 || !n2) return;
-
-      const p1 = new THREE.Vector3(n1.x, n1.y, n1.z);
-      const p2 = new THREE.Vector3(n2.x, n2.y, n2.z);
-      const distance = p1.distanceTo(p2);
-
-      const geometry = new THREE.CylinderGeometry(
-        pipe.diameterInches * 0.1,
-        pipe.diameterInches * 0.1,
-        distance,
-        16
-      );
-      const material = new THREE.MeshStandardMaterial({ color: 0x38bdf8, metalness: 0.6, roughness: 0.2 });
-      const cylinder = new THREE.Mesh(geometry, material);
-
-      const midPoint = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
-      cylinder.position.copy(midPoint);
-      cylinder.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), p2.clone().sub(p1).normalize());
-
-      scene.add(cylinder);
-    });
-
-    let animationFrameId: number;
-    const animate = () => {
-      animationFrameId = requestAnimationFrame(animate);
-      scene.rotation.y += 0.002;
-      renderer.render(scene, camera);
+    const stopAnimation = () => {
+      if (animationFrameId !== null) cancelAnimationFrame(animationFrameId);
+      animationFrameId = null;
     };
-    animate();
+
+    void (async () => {
+      const created = await createRenderer(width, height);
+
+      // Effect was cleaned up while the dynamic import was in flight.
+      if (disposed) {
+        void created.renderer.dispose();
+        return;
+      }
+
+      renderer = created.renderer;
+      console.info(`[F2S] 3D renderer: ${created.flavour}`);
+      mount.appendChild(renderer.domElement);
+
+      const ambientLight = new THREE.AmbientLight(0xffffff, 0.7);
+      scene.add(ambientLight);
+
+      const dirLight = new THREE.DirectionalLight(0xffffff, 0.8);
+      dirLight.position.set(10, 20, 15);
+      scene.add(dirLight);
+
+      // Grid floor
+      const grid = new THREE.GridHelper(40, 20, 0x334155, 0x1e293b);
+      grid.position.y = -2;
+      scene.add(grid);
+
+      // Draw Nodes (Sprinklers / Sources) - only a few, one mesh each is fine.
+      mockNodes.forEach((node) => {
+        const isSprinkler = node.kFactor !== undefined;
+        const geometry = isSprinkler
+          ? new THREE.ConeGeometry(0.6, 1.2, 16)
+          : new THREE.SphereGeometry(1.0, 16, 16);
+
+        // Color coding based on pressure heatmap
+        let color = 0x22c55e; // Green
+        if (node.pressurePsi < 30) color = 0xef4444; // Red (low pressure)
+        else if (node.pressurePsi < 40) color = 0xeab308; // Yellow
+
+        const material = new THREE.MeshStandardMaterial({ color, roughness: 0.3 });
+        const mesh = new THREE.Mesh(geometry, material);
+        mesh.position.set(node.x, node.y, node.z);
+        if (isSprinkler) mesh.rotation.x = Math.PI; // Cone pointing down
+        scene.add(mesh);
+      });
+
+      // ---- Pipes: ONE InstancedMesh for the whole run -----------------------
+      // A single unit-height, unit-diameter cylinder is shared by every pipe;
+      // per-pipe position / orientation / size live in the instance matrices.
+      if (mockPipes.length > 0) {
+        const pipeGeometry = new THREE.CylinderGeometry(0.1, 0.1, 1, 16);
+        const pipeMaterial = new THREE.MeshStandardMaterial({
+          color: 0x38bdf8,
+          metalness: 0.6,
+          roughness: 0.2
+        });
+        const pipes = new THREE.InstancedMesh(
+          pipeGeometry,
+          pipeMaterial,
+          mockPipes.length
+        );
+        pipes.instanceMatrix.setUsage(THREE.StaticDrawUsage);
+        // Per-instance transforms are not reflected in the geometry bounds, so
+        // the shared bounding sphere can cull visible pipes. Keep them drawn.
+        pipes.frustumCulled = false;
+
+        const matrix = new THREE.Matrix4();
+        const scale = new THREE.Vector3();
+        let instanceCount = 0;
+
+        mockPipes.forEach((pipe) => {
+          const n1 = mockNodes.find((n) => n.id === pipe.startNodeId);
+          const n2 = mockNodes.find((n) => n.id === pipe.endNodeId);
+          if (!n1 || !n2) return;
+
+          const p1 = new THREE.Vector3(n1.x, n1.y, n1.z);
+          const p2 = new THREE.Vector3(n2.x, n2.y, n2.z);
+          const direction = new THREE.Vector3().subVectors(p2, p1);
+          const length = direction.length();
+          if (length <= 0) return;
+
+          const diameter = pipe.diameterInches * 0.1;
+          const middle = new THREE.Vector3().addVectors(p1, p2).multiplyScalar(0.5);
+
+          scale.set(diameter, length, diameter);
+          matrix.compose(middle, unitYAxisQuaternion(direction), scale);
+          pipes.setMatrixAt(instanceCount, matrix);
+          instanceCount += 1;
+        });
+
+        pipes.count = instanceCount;
+        pipes.instanceMatrix.needsUpdate = true;
+        scene.add(pipes);
+      }
+
+      const animate = () => {
+        animationFrameId = requestAnimationFrame(animate);
+        scene.rotation.y += 0.002;
+        renderer?.render(scene, camera);
+      };
+      animate();
+    })();
 
     return () => {
-      cancelAnimationFrame(animationFrameId);
-      if (mountRef.current) mountRef.current.innerHTML = "";
+      disposed = true;
+      stopAnimation();
+      if (renderer) {
+        try {
+          void renderer.dispose();
+        } catch (error) {
+          console.warn("Renderer teardown failed.", error);
+        }
+        renderer = null;
+      }
+      mount.innerHTML = "";
     };
   }, []);
 
@@ -153,7 +275,7 @@ export const App: React.FC = () => {
         color: "#f8fafc"
       }}
     >
-      {/* 3D WebGL Viewport */}
+      {/* 3D Viewport */}
       <div style={{ flex: 1, position: "relative" }} ref={mountRef}>
         <div
           style={{
@@ -223,7 +345,24 @@ export const App: React.FC = () => {
         {lang === "fa"
           ? "تذکر مهندسی: محاسبات فقط شامل نیروی محور مهار است؛ فواصل مهاربندی مطابق بند 18.5.5 باید توسط مهندس طراح ارزیابی شود."
           : "Engineering Notice: Engine output is force calculation only; bracing spacing/layout per NFPA 13 §18.5.5 must be validated by PE."}
+        <button
+          onClick={() => setIsSeismicActive(false)}
+          aria-label={lang === 'fa' ? 'بستن' : 'Dismiss'}
+          style={{
+            marginLeft: '12px',
+            background: 'transparent',
+            border: '1px solid rgba(255,255,255,0.6)',
+            color: '#ffffff',
+            borderRadius: '4px',
+            cursor: 'pointer',
+            fontSize: '11px',
+            padding: '1px 6px'
+          }}
+        >
+          {lang === 'fa' ? 'بستن' : 'Dismiss'}
+        </button>
       </div>
+      )}
 
       {/* Side Panel: Calculation & BCF Pinning */}
       <div
